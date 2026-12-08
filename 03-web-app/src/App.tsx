@@ -26,7 +26,7 @@ import {
   type MallRoute,
 } from '@never-lose-it/recovery-logic';
 import { Modal, ReportForm, RecoveryFlow } from './workflows';
-import { Icon, categoryLabels, categories } from './ui';
+import { Icon, Loader, categoryLabels, categories } from './ui';
 import { mall as sharedMall } from './integration';
 import { syntheticInventory } from './demo-inventory';
 import { ItemArt } from './ItemArt';
@@ -612,9 +612,10 @@ export function App({ account, onSignOut, accountError, onSignIn, publishedMall 
               <div className="interior-view">
                 <Suspense
                   fallback={
-                    <p className="cinema-loading" role="status">
-                      Entering {cinemaOpen ? 'cinema' : 'food court'}…
-                    </p>
+                    <Loader
+                      fullScreen={false}
+                      label={`Opening the ${cinemaOpen ? 'cinema' : 'food court'}…`}
+                    />
                   }
                 >
                   {cinemaOpen ? (
@@ -1400,7 +1401,7 @@ export function App({ account, onSignOut, accountError, onSignIn, publishedMall 
             </button>
           )}
           {notice && <p role="status">{notice}</p>}
-          <Suspense fallback={<p role="status">Loading layout studio…</p>}>
+          <Suspense fallback={<Loader fullScreen={false} label="Opening the layout studio…" />}>
             <LayoutBuilder
               initialMall={demoMall}
               onApply={(next) => {

@@ -3980,3 +3980,76 @@ body,
   color: #b8e4ca;
   margin: 12px 0;
 }
+.app-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  color: #d9cfe3;
+  font-size: 14px;
+  text-align: center;
+}
+.app-loader[data-full='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: radial-gradient(ellipse at 50% 45%, #1d1724, #000 70%);
+}
+.app-loader[data-full='false'] {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #000;
+}
+.app-loader p {
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+.loader-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+}
+.loader-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid #ffffff1a;
+  border-top-color: #c9b6e8;
+  animation: loader-spin 0.9s linear infinite;
+}
+.loader-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #c9b6e8;
+  color: #141119;
+}
+.loader-mark svg {
+  width: 24px;
+  height: 24px;
+}
+@keyframes loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-ring::before {
+    animation-duration: 3s;
+  }
+}
+.app-loader[data-full='false'] {
+  position: relative;
+  min-height: 320px;
+}
+.interior-view .app-loader {
+  position: absolute;
+  inset: 0;
+}

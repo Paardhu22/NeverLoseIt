@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 import './style.css';
 import { setDemoVisitor } from './session';
 import { visitorReference } from './visitorReference';
+import { Loader } from './ui';
 
 if (import.meta.env.MODE === 'demo') setDemoVisitor(visitorReference());
 
@@ -12,7 +13,7 @@ const Entry =
     ? lazy(() => import('./App').then((module) => ({ default: module.App })))
     : lazy(() => import('./AccountGate').then((module) => ({ default: module.AccountGate })));
 createRoot(document.getElementById('root')!).render(
-  <Suspense fallback={<p role="status">Loading Never Lose It…</p>}>
+  <Suspense fallback={<Loader label="Opening Never Lose It…" />}>
     <Entry />
   </Suspense>,
 );

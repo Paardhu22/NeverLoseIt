@@ -14,7 +14,7 @@ import {
 import { api } from './api';
 import type { Mall } from '@never-lose-it/recovery-logic';
 import { setTokenProvider } from './session';
-import { Icon } from './ui';
+import { Icon, Loader } from './ui';
 import mallPreview from '../../docs/screenshots/explore-floor3.png';
 import './account.css';
 
@@ -59,6 +59,8 @@ export function AccountGate() {
   const [account, setAccount] = useState<{ uid: string; staff: boolean; mall?: Mall }>();
   const [exploring, setExploring] = useState(false);
   const [pending, setPending] = useState(true);
+  // True until Firebase has told us whether someone is already signed in, so returning users don't see the form flash.
+  const [restoring, setRestoring] = useState(Boolean(auth));
   const [error, setError] = useState('');
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
   async function attempt(signIn: () => Promise<unknown>) {
@@ -105,7 +107,10 @@ export function AccountGate() {
           setError('Session verification failed. Sign in again.');
         }
       } finally {
-        if (current === revision) setPending(false);
+        if (current === revision) {
+          setPending(false);
+          setRestoring(false);
+        }
       }
     });
     return () => {
@@ -114,6 +119,7 @@ export function AccountGate() {
       setTokenProvider(undefined);
     };
   }, []);
+  if (restoring) return <Loader label="Signing you in…" />;
   if (!account && exploring) return <App onSignIn={() => setExploring(false)} />;
   if (account && auth)
     return (

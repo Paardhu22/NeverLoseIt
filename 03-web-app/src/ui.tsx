@@ -114,3 +114,17 @@ export function Icon({ name }: { name: IconName }) {
     </svg>
   );
 }
+
+/** Shared loading state: the app mark inside a spinning ring, with a short message for screen readers too. */
+export function Loader({ label, fullScreen = true }: { label: string; fullScreen?: boolean }) {
+  return (
+    <div className="app-loader" data-full={fullScreen} role="status" aria-live="polite">
+      <span className="loader-ring" aria-hidden="true">
+        <span className="loader-mark">
+          <Icon name="pin" />
+        </span>
+      </span>
+      <p>{label}</p>
+    </div>
+  );
+}
