@@ -29,6 +29,10 @@
   letter-spacing: -.045em;
 }
 .account-intro { margin: 0 0 24px; color: #c6bace; line-height: 1.55; }
+.account-story { margin: 0 0 22px; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 12px; }
+.account-story li { counter-increment: step; display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; color: #c6bace; font-size: 14px; line-height: 1.45; }
+.account-story li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #c9b6e8; color: #141119; font-weight: 700; font-size: 13px; }
+.account-story strong { color: #f5f0f8; font-weight: 600; }
 .account-form { display: grid; gap: 16px; }
 .account-form label { display: grid; gap: 7px; font-size: 14px; font-weight: 600; }
 .account-form input {

@@ -107,7 +107,7 @@ try {
   await page.getByLabel('Item photo (optional)').setInputFiles(fileURLToPath(new URL('../public/mock-items/brown-leather-handbag.webp',import.meta.url)));
   await dialog.getByRole('combobox',{name:/Category/}).selectOption('bags');
   await page.getByLabel('Store (optional)').selectOption('rare-rabbit');
-  await button('Submit lost report').click();
+  await button('Find my item').click();
   await dialog.locator('.match-result').first().waitFor();
   assert.match(await dialog.locator('.match-result').first().innerText(),/Violet canvas satchel/i);
   assert.match(await dialog.innerText(),/Photo analysis/);

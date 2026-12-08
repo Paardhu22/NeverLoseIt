@@ -65,8 +65,13 @@ export function AccountGate() {
           <span className="brand-mark"><Icon name="pin"/></span>
           <span>Never Lose It</span>
         </div>
-        <h1 id="account-title">{auth ? 'Sign in to Never Lose It' : 'Explore Lexus Mall'}</h1>
-        <p className="account-intro">{auth ? 'Sign in to report a lost item and track its recovery.' : 'Sign-in is unavailable. You can still explore the mall.'}</p>
+        <h1 id="account-title">Lost something at the mall?</h1>
+        <ol className="account-story">
+          <li><strong>Tell us what it looks like.</strong> A photo and a few words.</li>
+          <li><strong>We search every lost-property desk.</strong> AI reads your photo and finds the closest matches.</li>
+          <li><strong>Prove it’s yours, then walk there.</strong> A private question, then a route to the right desk.</li>
+        </ol>
+        <p className="account-intro">{auth ? 'Sign in to start.' : 'Sign-in is unavailable. You can still explore the mall.'}</p>
         {auth && <form className="account-form" onSubmit={async event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);

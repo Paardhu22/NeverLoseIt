@@ -11,19 +11,41 @@ export function AiBadge({mode,health,connected,busy,events=[],demo=true}:{mode?:
   return <span className={`ai-badge ai-${!connected ? 'offline' : actual ?? 'ready'}`} title={`${label}${health?.ai.model ? ` · ${health.ai.model}` : ''}`}><span className="ai-label-full">{label}</span><span className="ai-label-compact" aria-hidden="true">{compact}</span></span>;
 }
 const agentNames:Record<string,string>={coordinator:'Recovery',visual:'Photo analysis',matching:'Item matching',verification:'Ownership check'};
+const stageNames:Record<string,string>={visual:'Reading your photo',matching:'Searching every desk',verification:'Preparing private questions'};
+/** One plain sentence for a customer; the raw agent message stays in "Technical details". */
+export function friendlyMessage(event:AgentEvent):string {
+  const text=event.message ?? '';
+  if(event.type === 'failed') return 'Something went wrong. Please try again.';
+  if(event.agent === 'visual') {
+    if(event.type === 'started') return 'Looking at your photo…';
+    if(event.type === 'fallback') return 'The photo was hard to read, so we’ll go by your description.';
+    const seen=/^Identified (.+?) \(/.exec(text)?.[1];
+    if(seen) return `We can see a ${seen}.`;
+    return event.type === 'completed' ? 'Photo checked.' : 'No photo, so we’ll go by your description.';
+  }
+  if(event.agent === 'matching') return event.type === 'completed' ? 'Found the closest items.' : 'Comparing items handed in at every desk…';
+  if(event.agent === 'verification') return event.type === 'completed' ? 'Private questions are ready.' : 'Preparing questions only the owner could answer…';
+  if(event.type === 'started') return 'Got it. Starting the search…';
+  if(event.type === 'completed') return 'Search complete.';
+  if(/^Strong match/.test(text)) return 'Strong match found.';
+  if(/^Possible match/.test(text)) return 'A possible match was found.';
+  if(/^No convincing match/.test(text)) return 'No match yet. Staff have been asked to keep looking.';
+  if(/^Recommended/.test(text)) return 'Choosing the nearest collection desk…';
+  return 'Working on your report…';
+}
 export function AgentActivity({events,busy,error}:{events:AgentEvent[];busy:boolean;error?:string}) {
   const log=useRef<HTMLDivElement>(null);
   const follow=useRef(true);
   useEffect(()=>{if(log.current && follow.current) log.current.scrollTop=log.current.scrollHeight;},[events.length]);
   const latest=events.at(-1);
-  const agents=['visual','matching','verification','coordinator'].flatMap(agent=>{
+  const agents=['visual','matching','verification'].flatMap(agent=>{
     const entries=events.filter(event=>event.agent === agent);const last=entries.at(-1);
     return last ? [{agent,last,complete:last.type === 'completed',fallback:entries.some(event=>event.type === 'fallback')}] : [];
   });
-  return <section className="agent-activity" aria-label="Agent execution events" aria-busy={busy}>
-    <p className="investigation-status" role="status">{busy ? latest?.message ?? 'Starting recovery investigation…' : error || latest?.type === 'failed' ? 'Investigation needs attention' : latest?.agent === 'coordinator' && latest.type === 'completed' ? 'Investigation complete' : events.length ? 'Investigation events' : 'Agent updates appear after you submit a report.'}</p>
-    {agents.length>0 && <ol className="agent-stages" aria-label="Investigation progress">{agents.map(({agent,last,complete,fallback})=><li key={agent} data-state={last.type}><span>{agentNames[agent]}</span><small>{last.type === 'failed' ? 'Needs attention' : complete ? fallback ? 'Done · fallback used' : 'Done' : last.type === 'fallback' ? 'Using fallback' : 'Running'}</small></li>)}</ol>}
-    <details className="agent-trace" open={busy}><summary>Execution events{events.length ? ` · ${events.length}` : ''}</summary><div ref={log} className="agent-log" role="log" aria-live="polite" aria-relevant="additions" onScroll={event=>{const element=event.currentTarget;follow.current=element.scrollHeight-element.scrollTop-element.clientHeight<48;}}>{events.map(event=><div className={`agent-event event-${event.type}`} key={`${event.runId}-${event.seq}`}><div><strong>{agentNames[event.agent] ?? event.agent}</strong><span>{event.source === 'gemini' ? 'Live Gemini' : event.source === 'mock' ? 'Demo AI (mock)' : 'Rules'}</span><small>{event.type}</small></div><p>{event.message}</p></div>)}</div></details>
+  return <section className="agent-activity" aria-label="Search progress" aria-busy={busy}>
+    <p className="investigation-status" role="status">{busy ? latest ? friendlyMessage(latest) : 'Starting the search…' : error || latest?.type === 'failed' ? 'The search needs attention' : latest?.agent === 'coordinator' && latest.type === 'completed' ? 'Search complete' : events.length ? 'Search progress' : 'Progress appears here after you submit a report.'}</p>
+    {agents.length>0 && <ol className="agent-stages" aria-label="Search progress">{agents.map(({agent,last,complete,fallback})=><li key={agent} data-state={last.type}><span>{stageNames[agent]}</span><small>{last.type === 'failed' ? 'Needs attention' : complete ? fallback ? 'Done · backup used' : 'Done' : 'Working…'}</small></li>)}</ol>}
+    <details className="agent-trace"><summary>Technical details{events.length ? ` · ${events.length} events` : ''}</summary><div ref={log} className="agent-log" role="log" aria-live="polite" aria-relevant="additions" onScroll={event=>{const element=event.currentTarget;follow.current=element.scrollHeight-element.scrollTop-element.clientHeight<48;}}>{events.map(event=><div className={`agent-event event-${event.type}`} key={`${event.runId}-${event.seq}`}><div><strong>{agentNames[event.agent] ?? event.agent}</strong><span>{event.source === 'gemini' ? 'Live Gemini' : event.source === 'mock' ? 'Demo AI (mock)' : 'Rules'}</span><small>{event.type}</small></div><p>{event.message}</p></div>)}</div></details>
     {error && <p role="alert" className="form-error">{error}</p>}
   </section>;
 }
@@ -66,7 +88,7 @@ export function LiveReportForm({demo=true,allowFound=true,mall,initialFloorId,in
   }
   return <form className="report-form live-intake" onSubmit={submit}>
     <div className="browse-tabs"><button type="button" disabled={busy} aria-pressed={kind === 'lost'} onClick={()=>setKind('lost')}>I lost something</button>{allowFound && <button type="button" disabled={busy} aria-pressed={kind === 'found'} onClick={()=>setKind('found')}>I found something</button>}</div>
-    <p className="modal-description">{demo && 'Synthetic demo · '}Your report goes to the recovery server. Live photo analysis uses Gemini. Photos are not published in inventory.</p>
+    <p className="modal-description">{kind === 'lost' ? 'Add a photo and a few words. We’ll search every lost-property desk in the mall.' : 'Log the item so its owner can find it.'} Photos are not published.</p>
     {selectedLocation && <p className="selected-interior-location">{selectedLocation}</p>}
     <fieldset disabled={busy} hidden={busy} className="intake-fields">
       <label>Item photo (optional)<input ref={imageInput} type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event=>{const image=event.target.files?.[0];setFile(image);if(!categoryChosen.current)setCategory(image ? 'auto' : 'bags');setError('');}}/></label>
@@ -81,7 +103,7 @@ export function LiveReportForm({demo=true,allowFound=true,mall,initialFloorId,in
       <details className="report-time"><summary>Add a time (optional)</summary><label>{kind === 'lost' ? 'Last seen time' : 'Found time'}<input type="datetime-local" name={kind === 'lost' ? 'lastSeenAt' : 'foundAt'}/></label></details>
     </fieldset>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button className="primary-button full-width" disabled={busy} type="submit">{busy ? 'Agents processing…' : kind === 'lost' ? 'Submit lost report' : 'Submit found item'}</button>
+    <button className="primary-button full-width" disabled={busy} type="submit">{busy ? 'Searching…' : kind === 'lost' ? 'Find my item' : 'Submit found item'}</button>
     <p className="quiet-note">{demo && "Use invented item details and photos. "}Keep IDs, passwords and identifying clues private.</p>
   </form>;
 }
@@ -130,6 +152,8 @@ export function LiveClaim({demo=true,item,initial,claimantRef,reportId,checkpoin
       {checking && <p className="claim-follow" role="status">Checking the latest claim status…</p>}
       {!checking && session.claim.status === 'challenge' && session.prompts?.length ? <form className="report-form" onSubmit={submit}>{session.prompts.map(prompt=><label key={prompt.id}>{prompt.prompt}<input type="password" autoComplete="new-password" required maxLength={200} value={answers[prompt.id] ?? ''} disabled={busy} onChange={event=>setAnswers(previous=>({...previous,[prompt.id]:event.target.value}))}/></label>)}<button className="primary-button full-width" disabled={busy}>{busy ? 'Checking…' : 'Submit confidential answers'}</button></form> : null}
       {checkpointName && ['under-review','approved','handed-over'].includes(session.claim.status) && <p className="claim-location">{session.claim.status === 'handed-over' ? 'Collected at' : 'Collection point'}: {checkpointName}</p>}
+      {session.claim.status === 'approved' && <p className="claim-follow">Bring a photo ID. Staff will hand it over at the desk.</p>}
+      {session.claim.status === 'handed-over' && <p className="claim-reunited" role="status">Reunited. Thanks for using Never Lose It.</p>}
       {['under-review','approved'].includes(session.claim.status) && <p className="claim-follow">Status updates automatically while this window is open.</p>}
       {session.claim.status !== 'handed-over' && <button className="secondary-button full-width" disabled={busy || checking} onClick={refresh}>Refresh claim status</button>}
     </>}{error && <p className="form-error" role="alert">{error}</p>}
@@ -137,7 +161,7 @@ export function LiveClaim({demo=true,item,initial,claimantRef,reportId,checkpoin
 }
 
 export function RunResults({runs,mall,onSelect,onVerify}:{mall?:Mall;runs:CoordinatorResult[];onSelect:(item:FoundItem,route?:MallRoute,storeId?:string)=>void;onVerify:(item:FoundItem,session?:ClaimSession,reportId?:string)=>void}) {
-  const checkpointName=(id:string)=>mall?.floors.flatMap(floor=>floor.checkpoints).find(point=>point.id === id)?.name ?? id;
+  const checkpointName=(id:string,fallback=id)=>mall?.floors.flatMap(floor=>floor.checkpoints).find(point=>point.id === id)?.name ?? fallback;
   const floorName=(id:string)=>mall?.floors.find(floor=>floor.id === id)?.label ?? id;
   if (!runs.length) return <p className="modal-description">Submitted reports and agent results from this tab appear here.</p>;
   return <div className="run-results">{runs.map(run=><section className="run-result" key={run.runId}><div className="run-heading"><h3>{run.report?.description ?? run.item?.title ?? 'Recovery report'}</h3><AiBadge connected mode={run.aiMode}/></div>
@@ -145,11 +169,12 @@ export function RunResults({runs,mall,onSelect,onVerify}:{mall?:Mall;runs:Coordi
     {run.warnings.map((warning,index)=><p className="form-error" key={index}>{warning}</p>)}
     {run.plan && <><p className="match-disclaimer">{run.plan.disclaimer}</p>{!run.plan.candidates.length && <p className="modal-description">No suitable item found yet. {run.tasks.length ? 'A staff task has been created.' : 'Try a more detailed report.'}</p>}{run.plan.candidates.map((candidate,index)=>{
       const explanation=run.explanations.find(value=>value.itemId === candidate.item.id);
-      return <article className="match-result" key={candidate.item.id}><div className="match-title"><h4><span className="match-rank">{index+1}</span>{candidate.item.title}</h4><span>{Math.round(candidate.match.score*100)}% ranking score</span></div><p>{candidate.checkpoint.name} · {floorName(candidate.checkpoint.floorId)}</p>
-        <details className="match-evidence" open={index === 0}><summary>Why this item matched</summary><ul>{candidate.match.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul>
+      const strength=candidate.match.score>=0.75 ? 'Strong match' : candidate.match.score>=0.5 ? 'Possible match' : 'Weak match';
+      return <article className="match-result" data-top={index === 0} key={candidate.item.id}>{index === 0 && <p className="eyebrow match-lead">MOST LIKELY YOURS</p>}<div className="match-title"><h4><span className="match-rank">{index+1}</span>{candidate.item.title}</h4><span title={`${Math.round(candidate.match.score*100)}% ranking score`}>{strength} · {Math.round(candidate.match.score*100)}%</span></div><p>Waiting at <strong>{checkpointName(candidate.checkpoint.id,candidate.checkpoint.name)}</strong> · {floorName(candidate.checkpoint.floorId)}</p>
+        <details className="match-evidence" open={index === 0}><summary>Why we think so</summary><ul>{candidate.match.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul>
         {explanation && <div className="evidence-explanation"><span className="source-label">{explanation.source === 'gemini' ? 'Live Gemini explanation' : 'Demo AI (mock) explanation'}</span><p>{explanation.summary}</p>{explanation.strongestEvidence.map((evidence,index)=><p key={index}>{evidence}</p>)}{explanation.concerns.map((concern,index)=><p className="evidence-caution" key={index}>{concern}</p>)}</div>}
         {candidate.match.cautions.map((caution,index)=><p className="evidence-caution" key={index}>{caution}</p>)}</details>
-        <div className="action-row"><button className="secondary-button" onClick={()=>onSelect(candidate.item,candidate.route,run.report?.lastSeenStoreId)}>View item & directions</button><button className="primary-button" onClick={()=>onVerify(candidate.item,run.verification?.claim.itemId === candidate.item.id ? run.verification : undefined,run.report?.id)}>Verify ownership</button></div>
+        <div className="action-row"><button className="secondary-button" onClick={()=>onSelect(candidate.item,candidate.route,run.report?.lastSeenStoreId)}>Show me the way</button><button className="primary-button" onClick={()=>onVerify(candidate.item,run.verification?.claim.itemId === candidate.item.id ? run.verification : undefined,run.report?.id)}>Verify ownership</button></div>
       </article>;
     })}</>}
     {run.item && <><p className="modal-description">Found item submitted at {checkpointName(run.item.checkpointId)}. {run.potentialOwners.length} possible reporter matches.</p><button className="secondary-button" onClick={()=>onSelect(run.item!)}>Open checkpoint</button></>}

@@ -231,7 +231,7 @@ test('HTTP adapter preserves errors, staff identity and claim JSON without brows
 
 test('live intake, confidential verification and staff controls render without secret records', () => {
   const intake=renderToString(createElement(live.LiveReportForm,{mall,initialFloorId:'f3',initialStoreId:'rare-rabbit',claimantRef:'visitor-test',busy:false,onSubmit:async()=>{}}));
-  assert.match(intake,/I found something/);assert.match(intake,/type="file"/);assert.match(intake,/multipart|Submit lost report/);assert.match(intake,/not published/);
+  assert.match(intake,/I found something/);assert.match(intake,/type="file"/);assert.match(intake,/multipart|Find my item/);assert.match(intake,/not published/);
   const claim=renderToString(createElement(live.LiveClaim,{item:recovery.demoItems[0],claimantRef:'visitor-test',onChanged:()=>{},initial:{claim:{id:'claim-demo',itemId:'demo-01',status:'challenge',message:'Use invented evidence.',attemptsRemaining:3,expiresAt:'2027-01-01'},prompts:[{id:'q',prompt:'Synthetic ownership question?',kind:'text'}]}}));
   assert.match(claim,/Checking the latest claim status/);assert.doesNotMatch(claim,/Synthetic ownership question|type="password"/);assert.doesNotMatch(claim,/value="synthetic response"/);
   const desk=renderToString(createElement(StaffDesk,{connected:true,onChanged:()=>{}}));
