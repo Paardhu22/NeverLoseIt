@@ -11,10 +11,16 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --import ./test/register.mjs test/run.ts",
-    "serve": "node --import ./server/register.mjs --env-file-if-exists=.env server/main.ts"
+    "serve": "node --import ./server/register.mjs --env-file-if-exists=.env server/main.ts",
+    "emulators": "npx --yes firebase-tools@15 emulators:start --only auth,firestore --project demo-neverloseit --config ../firebase.json",
+    "test:emulators": "npx --yes firebase-tools@15 emulators:exec --only auth,firestore --project demo-neverloseit --config ../firebase.json \"node --import ./test/register.mjs test/run.ts\"",
+    "seed:emulator-users": "node --import ./server/register.mjs scripts/seed-emulator-users.ts",
+    "check:gemini": "node --import ./server/register.mjs --env-file-if-exists=.env scripts/check-gemini.ts",
+    "serve:local": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIREBASE_PROJECT_ID=demo-neverloseit AUTH_MODE=firebase PERSISTENCE=firestore node --import ./server/register.mjs --env-file-if-exists=.env server/main.ts"
   },
   "dependencies": {
-    "@google/genai": "^3.8.0"
+    "@google/genai": "^3.8.0",
+    "firebase-admin": "^14.5.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11"

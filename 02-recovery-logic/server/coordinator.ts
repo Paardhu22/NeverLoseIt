@@ -7,7 +7,8 @@ import { nearestCheckpoints } from '../src/navigation';
 import type { RouteOrigin } from '../src/navigation';
 import type { FoundItemInput, LostReportInput } from '../src/reporting';
 import type { Failure, ImageEvidence, Result } from '../src/schema';
-import type { InMemoryRecoveryService } from '../src/service';
+import type { RepoRecoveryService } from '../src/repo-service';
+import type { RunKind } from '../src/repository';
 import type { RecoveryTask } from '../src/tasks';
 import { matchingAgent, verificationAgent, visualAgent } from './agents';
 import type { Emit, UploadedImage } from './agents';
@@ -33,13 +34,15 @@ export type FoundSubmission = {
   image?: UploadedImage;
   imageName?: string;
   runId?: string;
+  /** Authenticated uid that started the run (stored with the run record). */
+  ownerUid?: string;
 };
 
 export type Coordinator = {
   handleLostReport(s: LostSubmission): Promise<Result<CoordinatorResult, Failure[]>>;
   handleFoundItem(s: FoundSubmission): Promise<Result<CoordinatorResult, Failure[]>>;
   /** Visual agent alone, for a live preview while the visitor is still filling in the form. */
-  analyzeImage(s: { image: UploadedImage; imageName?: string; hint?: string; runId?: string }): Promise<{ runId: string; visual: VisualAnalysis; events: AgentEvent[]; aiMode: AiMode }>;
+  analyzeImage(s: { image: UploadedImage; imageName?: string; hint?: string; runId?: string; ownerUid?: string }): Promise<{ runId: string; visual: VisualAnalysis; events: AgentEvent[]; aiMode: AiMode }>;
 };
 
 function aiModeOf(events: AgentEvent[]): AiMode {
@@ -50,8 +53,14 @@ function aiModeOf(events: AgentEvent[]): AiMode {
   return live && !mock ? 'live' : mock && !live ? 'mock' : 'mixed';
 }
 
-export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: EventHub; client?: GeminiJsonClient }): Coordinator {
+export function createCoordinator(deps: { svc: RepoRecoveryService; hub: EventHub; client?: GeminiJsonClient }): Coordinator {
   const { svc, hub, client } = deps;
+
+  /** Keep a durable, privacy-safe record of the run (events carry counts and ids only). Never blocks or fails the run. */
+  const persist = async (runId: string, kind: RunKind, ownerUid: string | undefined, extra: { reportId?: string; itemId?: string; aiMode?: string }) => {
+    try { await svc.repo.putRun({ runId, kind, ownerUid, createdAt: new Date().toISOString(), events: hub.history(runId).slice(0, 200), ...extra }); }
+    catch (e) { console.warn('Could not store run record:', describeError(e)); }
+  };
 
   const begin = (runIdIn: unknown) => {
     const runId = normalizeRunId(runIdIn);
@@ -65,12 +74,13 @@ export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: Eve
   };
 
   return {
-    async analyzeImage({ image, imageName, hint, runId: runIdIn }) {
+    async analyzeImage({ image, imageName, hint, runId: runIdIn, ownerUid }) {
       const { runId, emit, ctx } = begin(runIdIn);
       emit({ agent: 'coordinator', type: 'started', source: 'rules', message: 'Image preview requested.' });
       const v = await visualAgent(ctx, { image, hint, fileName: imageName });
       emit({ agent: 'coordinator', type: 'completed', source: 'rules', message: 'Image preview finished.' });
       const events = hub.history(runId);
+      await persist(runId, 'image-preview', ownerUid, { aiMode: aiModeOf(events) });
       return { runId, visual: v.analysis, events, aiMode: aiModeOf(events) };
     },
 
@@ -100,7 +110,7 @@ export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: Eve
           lastSeenAt: s.input.lastSeenAt,
           title: s.input.title ?? (visual ? `${visual.colors[0] ?? ''} ${visual.objectType}`.trim() : undefined),
         };
-        const filed = await svc.fileLostReport(input, { imageEvidence: evidence, claimantRef: s.claimantRef });
+        const filed = await svc.fileLostReport(input, { imageEvidence: evidence, ownerRef: s.claimantRef });
         if (!filed.ok) {
           emit({ agent: 'coordinator', type: 'failed', source: 'rules', message: `The report could not be filed: ${filed.error.map(e => e.message).join(' ')}` });
           return filed;
@@ -110,6 +120,12 @@ export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: Eve
 
         // 3. Matching Agent (ranking = existing algorithm; Gemini only explains it)
         const explanations: MatchExplanation[] = await matchingAgent(ctx, { report, candidates: plan.candidates, graph: svc.graph });
+
+        // Tell the owner (durable in-app notification; no email/SMS/push is sent) when something convincing turned up.
+        const best = plan.candidates[0];
+        if (best && best.match.score >= CONVINCING_SCORE && s.claimantRef) {
+          await svc.notifyUser(s.claimantRef, { kind: 'match-found', reportId: report.id, itemId: best.item.id, checkpointId: best.item.checkpointId, key: `${report.id}|match|${best.item.id}`, title: best.match.score >= STRONG_SCORE ? 'A strong match was found' : 'A possible match was found', body: `${best.item.title} is held at ${best.checkpoint.name}. A match is a suggestion, not proof: you will be asked private questions before staff can release it.` });
+        }
 
         // 4. Recommend checkpoints by travel time from where the visitor last was
         const origin: RouteOrigin | undefined = plan.origin;
@@ -138,8 +154,8 @@ export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: Eve
         } else {
           const first = recommended[0]?.checkpointId ?? svc.graph.mall.floors.find(f => f.id === report.lastSeenFloorId)?.checkpoints[0]?.id;
           if (first) {
-            const task = svc.createStaffTask({
-              kind: 'search-for-item', reportId: report.id, checkpointId: first,
+            const task = await svc.createStaffTask({
+              kind: 'search-for-item', reportId: report.id, checkpointId: first, key: `search|${report.id}`,
               title: `Search for a missing ${report.category} item (last seen ${report.lastSeenStoreId ? svc.graph.storesById.get(report.lastSeenStoreId)?.store.name ?? report.lastSeenFloorId : report.lastSeenFloorId})`,
               notes: `Report ${report.id}: ${report.description.slice(0, 160)}. Suggested order: ${recommended.slice(0, 3).map(r => r.checkpointId).join(', ') || first}.`,
             });
@@ -151,6 +167,7 @@ export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: Eve
         }
 
         emit({ agent: 'coordinator', type: 'completed', source: 'rules', message: 'Recovery run finished.' });
+        await persist(runId, 'lost-report', s.claimantRef, { reportId: report.id, aiMode: aiModeOf(hub.history(runId)) });
         return { ok: true, value: finish(runId, { report, visual, plan, explanations, recommendedCheckpoints: recommended.slice(0, 3), verification, potentialOwners: [], tasks, warnings }) };
       } catch (e) {
         emit({ agent: 'coordinator', type: 'failed', source: 'rules', message: `Unexpected error: ${describeError(e)}` });
@@ -209,20 +226,25 @@ export function createCoordinator(deps: { svc: InMemoryRecoveryService; hub: Eve
 
         // Match against open lost reports (existing ranking algorithm)
         const owners: CoordinatorResult['potentialOwners'] = [];
-        for (const report of svc.listOpenReports()) {
+        const ownerRefs = new Map<string, string>();
+        for (const stored of await svc.listOpenReports()) {
+          const report = stored.report;
           const m = rankMatches(report, [item], { graph: svc.graph }, { minScore: CONVINCING_SCORE })[0];
-          if (m) owners.push({ reportId: report.id, score: m.score, confidence: m.confidence });
+          if (m) { owners.push({ reportId: report.id, score: m.score, confidence: m.confidence }); if (stored.ownerRef) ownerRefs.set(report.id, stored.ownerRef); }
         }
         owners.sort((a, b) => b.score - a.score || a.reportId.localeCompare(b.reportId));
         emit({ agent: 'matching', type: 'completed', source: 'rules', message: owners.length ? `${owners.length} open lost report(s) may match this item (best score ${owners[0]!.score}).` : 'No open lost report matches this item yet.', data: { potentialOwners: owners.length } });
         for (const o of owners.slice(0, 3)) {
-          const task = svc.createStaffTask({ kind: 'notify-reporter', reportId: o.reportId, itemId: item.id, checkpointId: item.checkpointId, title: `Possible owner for found ${item.title}: tell the reporter to verify at ${item.checkpointId}`, notes: `Match score ${o.score} (${o.confidence}). A match is not proof of ownership.` });
+          const ref = ownerRefs.get(o.reportId);
+          if (ref) await svc.notifyUser(ref, { kind: 'possible-owner-found', reportId: o.reportId, itemId: item.id, checkpointId: item.checkpointId, key: `${o.reportId}|owner|${item.id}`, title: 'An item that may be yours was handed in', body: `${item.title} is held at ${item.checkpointId}. Open your report to answer the private questions. A match is not proof of ownership.` });
+          const task = await svc.createStaffTask({ kind: 'notify-reporter', key: `notify|${o.reportId}|${item.id}`, reportId: o.reportId, itemId: item.id, checkpointId: item.checkpointId, title: `Possible owner for found ${item.title}: tell the reporter to verify at ${item.checkpointId}`, notes: `Match score ${o.score} (${o.confidence}). A match is not proof of ownership.` });
           tasks.push(task);
         }
         if (tasks.length) emit({ agent: 'coordinator', type: 'progress', source: 'rules', message: `Created ${tasks.length} staff task(s) to notify possible owners. Ownership is decided only after private verification and staff review.`, data: { tasks: tasks.length } });
 
         const recommended = nearby.length ? nearby : nearestCheckpoints(svc.graph, { checkpointId: item.checkpointId }, 1);
         emit({ agent: 'coordinator', type: 'completed', source: 'rules', message: 'Recovery run finished.' });
+        await persist(runId, 'found-item', s.ownerUid, { itemId: item.id, aiMode: aiModeOf(hub.history(runId)) });
         return { ok: true, value: finish(runId, { item, visual, explanations: [], recommendedCheckpoints: recommended, potentialOwners: owners, tasks, warnings }) };
       } catch (e) {
         emit({ agent: 'coordinator', type: 'failed', source: 'rules', message: `Unexpected error: ${describeError(e)}` });
