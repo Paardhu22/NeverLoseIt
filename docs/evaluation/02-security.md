@@ -28,6 +28,12 @@ Can a visitor report a loss without obtaining private answers, staff privileges 
 * Abuse limits: per-IP request rate, a stricter per-user budget on AI routes metered **before** the upload is read, and an hourly Gemini call budget that degrades to the offline mock. [Limits](../../02-recovery-logic/server/limits.ts)
 * Prompt injection: photo and text are passed as data; model output is validated, clipped, category-checked and stripped of identifiers; a verification question that contains its own answer is replaced. These measures reduce risk and do not prove resistance to instructions embedded in an image.
 
+## Production exposure
+
+The API is served from the owner's machine through an ngrok HTTPS tunnel (`https://lily-headfirst-player.ngrok-free.dev`) and binds to `127.0.0.1`. It runs with `AUTH_MODE=firebase`, `NODE_ENV=production` (demo mode cannot start) and `TRUST_PROXY=true`. CORS allows only `https://neverloseit.web.app`, `https://neverloseit.firebaseapp.com` and local Vite origins; a request from another origin receives no CORS headers. Anonymous staff and layout calls through the tunnel returned 401.
+
+Hosting enforces a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy, a camera-only Permissions-Policy and `Cross-Origin-Opener-Policy: same-origin-allow-popups`. The policy was tried in Chromium against the deployed bundle before it was enforced. It needed `https://apis.google.com` (Firebase Auth) and `wasm-unsafe-eval` (a WebAssembly module); `connect-src` lists the tunnel origin and the Google identity endpoints. The deployed site then signed in and loaded the 3D view with no CSP errors. [Hosting config](../../firebase.json)
+
 ## Credential scan (8 December 2026)
 
 Patterns: Google API keys, PEM private keys, service-account JSON markers and non-empty `GEMINI_API_KEY=` assignments, over tracked files and every commit and local ref (values never printed).
@@ -38,4 +44,4 @@ Patterns: Google API keys, PEM private keys, service-account JSON markers and no
 
 ## Open items
 
-Per-process limiters and image vault: use one instance or a shared limiter for a multi-instance deployment. Uploaded photos are not persisted. The CSP for hosting is not enforced. Real-project Firestore access from the backend needs owner-provided credentials. See [issues by owner](remaining-issues.md).
+Per-process limiters and image vault: use one instance or a shared limiter for a multi-instance deployment. Uploaded photos are not persisted. The backend uses the owner's user Application Default Credentials, which carry the owner's full project rights; a dedicated least-privilege service account would be safer for a long-lived host. The public Firebase web API key is not yet restricted by HTTP referrer. The public judge account can create reports and claims in the real database. The tunnel is up only while the owner's machine and processes run. See [issues by owner](remaining-issues.md).

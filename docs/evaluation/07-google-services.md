@@ -5,9 +5,9 @@ Which Google capabilities execute, and what demonstrates successful execution?
 | Service | Use | Evidence |
 |---|---|---|
 | Gemini (`@google/genai`) | Visual Intelligence, Matching and Verification agents; the coordinator labels each result `gemini`, `mock` or `rules` | Live check below; fake-client tests cover success, malformed output, failure and fallback |
-| Firebase Authentication | Email/password accounts; the server verifies ID tokens and decides roles | Auth emulator: two test cases covering token verification, custom-claim roles, forged headers and anonymous accounts. The cloud project has Email/Password enabled ([setup record](../firebase-setup.md)); a cloud sign-in was not exercised from the backend |
-| Cloud Firestore (Admin SDK, server only) | Layout, items, private records, reports, claims, tasks, users, notifications, runs | Firestore emulator: seeding, transactions, restart persistence. The real database is `(default)` in `neverloseit`; backend access needs credentials the owner has not supplied |
-| Firebase Hosting | Static web bundle config only | Not deployed |
+| Firebase Authentication | Email/password accounts; the server verifies ID tokens and decides roles | Emulator: two test cases covering token verification, custom-claim roles, forged headers and anonymous accounts. Real project `neverloseit`: four synthetic accounts were provisioned with the Admin SDK, customers and staff signed in through the public site, and the backend verified their tokens (`npm run provision:accounts`) |
+| Cloud Firestore (Admin SDK, server only) | Layout, items, private records, reports, claims, tasks, users, notifications, runs | Emulator: seeding, transactions, restart persistence. Real `(default)` database in `neverloseit` via the owner's Application Default Credentials: a full recovery run wrote and read all of those collections, and after a backend restart the claim, history and inventory were intact with no re-seeding |
+| Firebase Hosting | Serves the production web bundle | Deployed to `https://neverloseit.web.app` with SPA rewrite, immutable asset caching and enforced security headers. Signed-in customer and staff sessions loaded it in Chromium and called the hosted API (not localhost) |
 
 ## Gemini
 
@@ -28,3 +28,12 @@ Collections are created by the first write; queries are bounded and index-free. 
 ## Owner actions
 
 Backend credentials for the real project (user ADC via `gcloud auth application-default login`, or a service-account key stored outside the repository), staff provisioning (`STAFF_UIDS` or `role` custom claim), the Gemini key in the server environment and a decision on the backend host (Cloud Run needs Blaze). Nothing here enabled a paid service.
+
+## Real-project verification (8 December 2026)
+
+* Credentials: the owner's user ADC file (`authorized_user`, quota project `neverloseit`) in the home directory, outside the repository. No emulator variables were set. A direct probe read `items` and listed Auth users before the backend started.
+* Backend: `AUTH_MODE=firebase PERSISTENCE=firestore FIREBASE_PROJECT_ID=neverloseit`, then 16 of 16 scripted steps locally and 18 of 18 through the public tunnel (live Gemini, `aiMode=live`).
+* Restart: after restarting the process the claim was `handed-over`, six history events remained, another user still received 404 and the item total was unchanged (21 available or pending).
+* Layout: `GET /api/mall` returned the layout (`published=false`, 4 floors) to a signed-in customer and 401 anonymously; publishing is staff-only and covered by an automated test. Nothing was published to the real project during verification.
+* Hosted UI: the judge customer account signed in on `https://neverloseit.web.app`, uploaded a synthetic phone image and saw "Live Gemini" analysis, streamed events, ranked candidates and an unread notification. A 1×1 pixel image was refused by Gemini and the UI showed `Demo AI (mock)` with the failure reason.
+* Spark plan unchanged; no paid service was enabled.

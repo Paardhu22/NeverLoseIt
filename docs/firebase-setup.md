@@ -164,3 +164,16 @@ ngrok http 127.0.0.1:8787
 ```
 
 Test accounts for the real project are created by `FIREBASE_PROJECT_ID=neverloseit npm run provision:accounts -w 02-recovery-logic`. Passwords are random and stored only in `~/.config/never-lose-it/test-accounts.json` (mode 600).
+
+## Deployment status (verified 8 December 2026) — supersedes "Outstanding" above
+
+| | |
+|---|---|
+| Public product | `https://neverloseit.web.app` (Firebase Hosting, Spark plan). Deployed from `03-web-app/dist` built with `VITE_API_BASE_URL=https://lily-headfirst-player.ngrok-free.dev`. |
+| Hosted API | `https://lily-headfirst-player.ngrok-free.dev` → backend on the owner's machine, real `neverloseit` Firestore through the owner's ADC, live Gemini (`gemini-3.5-flash`, fallback `gemini-3.5-flash-lite`). |
+| Hosting config | `firebase.json`: SPA rewrite, immutable caching for `/assets/**` and `*.glb`, `no-cache` for the page, enforced Content-Security-Policy and security headers. The CSP is tied to the API origin above: if the tunnel domain changes, edit `connect-src` and redeploy. |
+| Redeploy | `npm run build -w 03-web-app && npx firebase-tools@15 deploy --only hosting --project neverloseit` |
+
+**Judge walkthrough (customer).** Ask the owner for the judge password (kept only in `~/.config/never-lose-it/test-accounts.json`). Open the product URL, sign in as `judge@neverloseit-test.example`, choose **Report** → *I lost something*, attach any photo of a phone, describe it ("black smartphone", category Phones or Detect from photo) and submit. Watch the agent events, the ranked matches, the recommended checkpoint and the private questions. The seeded phone's answers are a golden retriever puppy lock screen, a blue star sticker and the last four digits 4821 (fake demo data). **My reports** shows the in-app notifications. Staff approval and handoff need the staff account (`staff1@neverloseit-test.example`, same file); share it only with judges who need that step.
+
+**Before judging:** start `npm run serve:prod-local -w 02-recovery-logic` and `ngrok http 127.0.0.1:8787`, and run `FIREBASE_PROJECT_ID=neverloseit npm run reset:demo-items -w 02-recovery-logic -- --yes` so the seeded phone is available again. Not changed: Blaze billing, Cloud Run, or any paid service.

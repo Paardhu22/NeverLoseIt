@@ -34,3 +34,16 @@ Vite's gzip sizes are decimal kB. The lockfile passed `npm ci --dry-run --ignore
 - Signed-in entry, role-aware controls, report history, notifications, upload and claim status. [App](../../03-web-app/src/App.tsx) · [AccountGate](../../03-web-app/src/AccountGate.tsx) · [AccountInbox](../../03-web-app/src/AccountInbox.tsx) · [Session](../../03-web-app/src/session.ts) · [Visitor reference](../../03-web-app/src/visitorReference.ts) · [API adapter](../../03-web-app/src/api.ts) · [Backend hook](../../03-web-app/src/useRecoveryBackend.ts) · [Report and claim UI](../../03-web-app/src/LiveRecovery.tsx) · [Staff desk](../../03-web-app/src/StaffDesk.tsx)
 - Accessibility and browser evidence. [Cinema fallback](../../01-mall-3d/src/cinema/FallbackCinemaSvg.tsx) · [Food court](../../01-mall-3d/src/interiors/food-court/FoodCourtMap.tsx) · [Interior navigation](../../03-web-app/src/InteriorNavigation.tsx) · [Browser smoke](../../03-web-app/tests/browser-smoke.mjs) · [Browser recovery](../../03-web-app/tests/recovery-browser.mjs) · [Integration tests](../../03-web-app/tests/integration.test.mjs)
 - Startup and workspace dependencies. [README](../../README.md) · [Scripts](../../package.json) · [Web scripts](../../03-web-app/package.json) · [Environment template](../../03-web-app/.env.example) · [Lockfile](../../package-lock.json)
+
+## Production verification (backend and hosting, 8 December 2026)
+
+| Check | Observed result |
+|---|---|
+| Real Firestore and Auth via ADC | Backend started with `AUTH_MODE=firebase PERSISTENCE=firestore` on `neverloseit`; scripted flow passed 16 of 16 locally and 18 of 18 through `https://lily-headfirst-player.ngrok-free.dev`, including live Gemini and an event stream opened with a run ticket. |
+| Restart persistence (real project) | Claim, history, inventory and owner-binding survived a process restart. |
+| Hosted API exposure | CORS preflight from `https://neverloseit.web.app` allowed; from another origin no CORS headers; anonymous `/api/staff/tasks` and `PUT /api/mall` returned 401. ngrok's browser warning page blocks API calls from browsers unless `ngrok-skip-browser-warning` is sent; the frontend sends it. |
+| Firebase Hosting | `https://neverloseit.web.app` serves the production bundle built with the hosted API origin (no localhost reference in the bundle). Headers observed: CSP, `X-Frame-Options: DENY`, COOP, `no-cache` on the page, one-year immutable caching on hashed assets. |
+| Public site sign-in | Chromium signed in as a customer and as staff and loaded the map and `/api/me`, `/api/mall`, inventory and notification calls on the hosted API. Console showed only WebGL performance messages. |
+| Public site AI investigation | A lost report with a synthetic phone image produced live Gemini analysis, streamed events, three ranked candidates and one unread notification. |
+
+Not verified: a hardware GPU or phone browser, long-running availability of the tunnel, and an account other than the synthetic ones. A headless-Chromium harness driven by raw CDP failed to sign in intermittently while a Playwright run against the same deployment succeeded every time. The cause was not isolated, so intermittent sign-in under that harness is unexplained.
