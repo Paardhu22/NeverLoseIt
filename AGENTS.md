@@ -1,0 +1,3 @@
+# Shared agent instructions
+
+Read README.md and your workspace's AGENTS.md. Preserve exported types and props; add optional fields or agree on breaking changes with the other agents. Keep the demo path working with mock data even if API services fail. No new hardware, location surveillance, public private evidence or exposed API keys. Use accessible labels, responsive layouts, and stable IDs. Prefer finishing the MVP over extra libraries. Only edit assigned workspace; notify the integrator of required root-level changes. Run root typecheck/build when dependencies are available. Do not claim untested or simulated features are live.

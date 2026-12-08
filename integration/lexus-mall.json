@@ -1,0 +1,794 @@
+{
+  "id": "lexus",
+  "name": "Lexus Mall",
+  "floors": [
+    {
+      "id": "f1",
+      "label": "Floor 1",
+      "level": 1,
+      "width": 90,
+      "depth": 65,
+      "stores": [
+        {
+          "id": "f1-store-01",
+          "name": "SPAR",
+          "floorId": "f1",
+          "center": {
+            "x": 7,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f1-store-02",
+          "name": "Miniso",
+          "floorId": "f1",
+          "center": {
+            "x": 21,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 14
+        },
+        {
+          "id": "f1-store-03",
+          "name": "Westside",
+          "floorId": "f1",
+          "center": {
+            "x": 35,
+            "z": 9
+          },
+          "width": 13,
+          "depth": 12
+        },
+        {
+          "id": "f1-store-04",
+          "name": "Lifestyle",
+          "floorId": "f1",
+          "center": {
+            "x": 49,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 14
+        },
+        {
+          "id": "f1-store-05",
+          "name": "H&M",
+          "floorId": "f1",
+          "center": {
+            "x": 63,
+            "z": 9
+          },
+          "width": 13,
+          "depth": 12
+        },
+        {
+          "id": "f1-store-06",
+          "name": "Zara",
+          "floorId": "f1",
+          "center": {
+            "x": 79,
+            "z": 9
+          },
+          "width": 14,
+          "depth": 14
+        },
+        {
+          "id": "f1-store-07",
+          "name": "Starbucks",
+          "floorId": "f1",
+          "center": {
+            "x": 7,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f1-store-08",
+          "name": "The Body Shop",
+          "floorId": "f1",
+          "center": {
+            "x": 21,
+            "z": 55
+          },
+          "width": 13,
+          "depth": 14
+        },
+        {
+          "id": "f1-store-09",
+          "name": "Nykaa",
+          "floorId": "f1",
+          "center": {
+            "x": 35,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f1-store-10",
+          "name": "Hamleys",
+          "floorId": "f1",
+          "center": {
+            "x": 49,
+            "z": 55
+          },
+          "width": 13,
+          "depth": 14
+        },
+        {
+          "id": "f1-store-11",
+          "name": "Accessorize",
+          "floorId": "f1",
+          "center": {
+            "x": 63,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f1-store-12",
+          "name": "Aldo",
+          "floorId": "f1",
+          "center": {
+            "x": 79,
+            "z": 55
+          },
+          "width": 14,
+          "depth": 14
+        },
+        {
+          "id": "f1-store-13",
+          "name": "Skechers",
+          "floorId": "f1",
+          "center": {
+            "x": 16,
+            "z": 38
+          },
+          "width": 18,
+          "depth": 10
+        },
+        {
+          "id": "f1-store-14",
+          "name": "Bata",
+          "floorId": "f1",
+          "center": {
+            "x": 43,
+            "z": 38
+          },
+          "width": 22,
+          "depth": 10
+        },
+        {
+          "id": "f1-store-15",
+          "name": "Chai Point",
+          "floorId": "f1",
+          "center": {
+            "x": 72,
+            "z": 38
+          },
+          "width": 22,
+          "depth": 10
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "f1-cp1",
+          "name": "Checkpoint 1",
+          "floorId": "f1",
+          "position": {
+            "x": 25,
+            "z": 30
+          }
+        },
+        {
+          "id": "f1-cp2",
+          "name": "Checkpoint 2",
+          "floorId": "f1",
+          "position": {
+            "x": 50,
+            "z": 30
+          }
+        },
+        {
+          "id": "f1-cp3",
+          "name": "Checkpoint 3",
+          "floorId": "f1",
+          "position": {
+            "x": 86,
+            "z": 47
+          }
+        }
+      ],
+      "connectors": [
+        {
+          "id": "f1-lift",
+          "kind": "lift",
+          "floorId": "f1",
+          "position": {
+            "x": 4,
+            "z": 24
+          },
+          "connectsTo": [
+            "f2-lift"
+          ]
+        },
+        {
+          "id": "f1-escalator",
+          "kind": "escalator",
+          "floorId": "f1",
+          "position": {
+            "x": 86,
+            "z": 47
+          },
+          "connectsTo": [
+            "f2-escalator"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "label": "Floor 2",
+      "level": 2,
+      "width": 90,
+      "depth": 65,
+      "stores": [
+        {
+          "id": "f2-store-01",
+          "name": "Croma",
+          "floorId": "f2",
+          "center": {
+            "x": 7,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f2-store-02",
+          "name": "Samsung",
+          "floorId": "f2",
+          "center": {
+            "x": 21,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 14
+        },
+        {
+          "id": "f2-store-03",
+          "name": "Imagine",
+          "floorId": "f2",
+          "center": {
+            "x": 35,
+            "z": 9
+          },
+          "width": 13,
+          "depth": 12
+        },
+        {
+          "id": "f2-store-04",
+          "name": "Reliance Digital",
+          "floorId": "f2",
+          "center": {
+            "x": 49,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 14
+        },
+        {
+          "id": "f2-store-05",
+          "name": "Decathlon",
+          "floorId": "f2",
+          "center": {
+            "x": 63,
+            "z": 9
+          },
+          "width": 13,
+          "depth": 12
+        },
+        {
+          "id": "f2-store-06",
+          "name": "Puma",
+          "floorId": "f2",
+          "center": {
+            "x": 79,
+            "z": 9
+          },
+          "width": 14,
+          "depth": 14
+        },
+        {
+          "id": "f2-store-07",
+          "name": "Nike",
+          "floorId": "f2",
+          "center": {
+            "x": 7,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f2-store-08",
+          "name": "Adidas",
+          "floorId": "f2",
+          "center": {
+            "x": 21,
+            "z": 55
+          },
+          "width": 13,
+          "depth": 14
+        },
+        {
+          "id": "f2-store-09",
+          "name": "Reebok",
+          "floorId": "f2",
+          "center": {
+            "x": 35,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f2-store-10",
+          "name": "Woodland",
+          "floorId": "f2",
+          "center": {
+            "x": 49,
+            "z": 55
+          },
+          "width": 13,
+          "depth": 14
+        },
+        {
+          "id": "f2-store-11",
+          "name": "Fossil",
+          "floorId": "f2",
+          "center": {
+            "x": 63,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f2-store-12",
+          "name": "Casio",
+          "floorId": "f2",
+          "center": {
+            "x": 79,
+            "z": 55
+          },
+          "width": 14,
+          "depth": 14
+        },
+        {
+          "id": "f2-store-13",
+          "name": "JBL",
+          "floorId": "f2",
+          "center": {
+            "x": 16,
+            "z": 38
+          },
+          "width": 18,
+          "depth": 10
+        },
+        {
+          "id": "f2-store-14",
+          "name": "OnePlus",
+          "floorId": "f2",
+          "center": {
+            "x": 43,
+            "z": 38
+          },
+          "width": 22,
+          "depth": 10
+        },
+        {
+          "id": "f2-store-15",
+          "name": "Boat",
+          "floorId": "f2",
+          "center": {
+            "x": 72,
+            "z": 38
+          },
+          "width": 22,
+          "depth": 10
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "f2-cp1",
+          "name": "Checkpoint 1",
+          "floorId": "f2",
+          "position": {
+            "x": 25,
+            "z": 30
+          }
+        },
+        {
+          "id": "f2-cp2",
+          "name": "Checkpoint 2",
+          "floorId": "f2",
+          "position": {
+            "x": 50,
+            "z": 30
+          }
+        },
+        {
+          "id": "f2-cp3",
+          "name": "Checkpoint 3",
+          "floorId": "f2",
+          "position": {
+            "x": 86,
+            "z": 47
+          }
+        }
+      ],
+      "connectors": [
+        {
+          "id": "f2-lift",
+          "kind": "lift",
+          "floorId": "f2",
+          "position": {
+            "x": 4,
+            "z": 24
+          },
+          "connectsTo": [
+            "f1-lift",
+            "f3-lift"
+          ]
+        },
+        {
+          "id": "f2-escalator",
+          "kind": "escalator",
+          "floorId": "f2",
+          "position": {
+            "x": 86,
+            "z": 47
+          },
+          "connectsTo": [
+            "f1-escalator",
+            "f3-escalator"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f3",
+      "label": "Floor 3",
+      "level": 3,
+      "width": 90,
+      "depth": 65,
+      "stores": [
+        {
+          "id": "f3-store-01",
+          "name": "Louis Philippe",
+          "floorId": "f3",
+          "center": {
+            "x": 7,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "rare-rabbit",
+          "name": "Rare Rabbit",
+          "floorId": "f3",
+          "center": {
+            "x": 21,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 14
+        },
+        {
+          "id": "f3-store-03",
+          "name": "Allen Solly",
+          "floorId": "f3",
+          "center": {
+            "x": 35,
+            "z": 9
+          },
+          "width": 13,
+          "depth": 12
+        },
+        {
+          "id": "f3-store-04",
+          "name": "Van Heusen",
+          "floorId": "f3",
+          "center": {
+            "x": 49,
+            "z": 9
+          },
+          "width": 12,
+          "depth": 14
+        },
+        {
+          "id": "f3-store-05",
+          "name": "Peter England",
+          "floorId": "f3",
+          "center": {
+            "x": 63,
+            "z": 9
+          },
+          "width": 13,
+          "depth": 12
+        },
+        {
+          "id": "f3-store-06",
+          "name": "Levi’s",
+          "floorId": "f3",
+          "center": {
+            "x": 79,
+            "z": 9
+          },
+          "width": 14,
+          "depth": 14
+        },
+        {
+          "id": "f3-store-07",
+          "name": "Biba",
+          "floorId": "f3",
+          "center": {
+            "x": 7,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f3-store-08",
+          "name": "W",
+          "floorId": "f3",
+          "center": {
+            "x": 21,
+            "z": 55
+          },
+          "width": 13,
+          "depth": 14
+        },
+        {
+          "id": "f3-store-09",
+          "name": "Fabindia",
+          "floorId": "f3",
+          "center": {
+            "x": 35,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f3-store-10",
+          "name": "Manyavar",
+          "floorId": "f3",
+          "center": {
+            "x": 49,
+            "z": 55
+          },
+          "width": 13,
+          "depth": 14
+        },
+        {
+          "id": "f3-store-11",
+          "name": "Soch",
+          "floorId": "f3",
+          "center": {
+            "x": 63,
+            "z": 55
+          },
+          "width": 12,
+          "depth": 12
+        },
+        {
+          "id": "f3-store-12",
+          "name": "Global Desi",
+          "floorId": "f3",
+          "center": {
+            "x": 79,
+            "z": 55
+          },
+          "width": 14,
+          "depth": 14
+        },
+        {
+          "id": "f3-store-13",
+          "name": "Raymond",
+          "floorId": "f3",
+          "center": {
+            "x": 16,
+            "z": 38
+          },
+          "width": 18,
+          "depth": 10
+        },
+        {
+          "id": "f3-store-14",
+          "name": "U.S. Polo Assn.",
+          "floorId": "f3",
+          "center": {
+            "x": 43,
+            "z": 38
+          },
+          "width": 22,
+          "depth": 10
+        },
+        {
+          "id": "f3-store-15",
+          "name": "Jack & Jones",
+          "floorId": "f3",
+          "center": {
+            "x": 72,
+            "z": 38
+          },
+          "width": 22,
+          "depth": 10
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "f3-cp1",
+          "name": "Checkpoint 1",
+          "floorId": "f3",
+          "position": {
+            "x": 25,
+            "z": 30
+          }
+        },
+        {
+          "id": "f3-cp2",
+          "name": "Checkpoint 2",
+          "floorId": "f3",
+          "position": {
+            "x": 50,
+            "z": 30
+          }
+        },
+        {
+          "id": "f3-cp3",
+          "name": "Checkpoint 3",
+          "floorId": "f3",
+          "position": {
+            "x": 86,
+            "z": 47
+          }
+        }
+      ],
+      "connectors": [
+        {
+          "id": "f3-lift",
+          "kind": "lift",
+          "floorId": "f3",
+          "position": {
+            "x": 4,
+            "z": 24
+          },
+          "connectsTo": [
+            "f2-lift",
+            "f4-lift"
+          ]
+        },
+        {
+          "id": "f3-escalator",
+          "kind": "escalator",
+          "floorId": "f3",
+          "position": {
+            "x": 86,
+            "z": 47
+          },
+          "connectsTo": [
+            "f2-escalator",
+            "f4-escalator"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f4",
+      "label": "Floor 4",
+      "level": 4,
+      "width": 90,
+      "depth": 65,
+      "stores": [
+        {
+          "id": "lexus-cinemas",
+          "name": "Lexus Cinemas",
+          "floorId": "f4",
+          "center": {
+            "x": 23,
+            "z": 12
+          },
+          "width": 40,
+          "depth": 20
+        },
+        {
+          "id": "fun-city",
+          "name": "Fun City",
+          "floorId": "f4",
+          "center": {
+            "x": 67,
+            "z": 12
+          },
+          "width": 40,
+          "depth": 20
+        },
+        {
+          "id": "food-court",
+          "name": "Food Court",
+          "floorId": "f4",
+          "center": {
+            "x": 45,
+            "z": 55
+          },
+          "width": 80,
+          "depth": 14
+        }
+      ],
+      "checkpoints": [
+        {
+          "id": "f4-cp1",
+          "name": "Checkpoint 1",
+          "floorId": "f4",
+          "position": {
+            "x": 25,
+            "z": 30
+          }
+        },
+        {
+          "id": "f4-cp2",
+          "name": "Checkpoint 2",
+          "floorId": "f4",
+          "position": {
+            "x": 50,
+            "z": 30
+          }
+        },
+        {
+          "id": "f4-cp3",
+          "name": "Checkpoint 3",
+          "floorId": "f4",
+          "position": {
+            "x": 86,
+            "z": 47
+          }
+        }
+      ],
+      "connectors": [
+        {
+          "id": "f4-lift",
+          "kind": "lift",
+          "floorId": "f4",
+          "position": {
+            "x": 4,
+            "z": 24
+          },
+          "connectsTo": [
+            "f3-lift"
+          ]
+        },
+        {
+          "id": "f4-escalator",
+          "kind": "escalator",
+          "floorId": "f4",
+          "position": {
+            "x": 86,
+            "z": 47
+          },
+          "connectsTo": [
+            "f3-escalator"
+          ]
+        }
+      ]
+    }
+  ]
+}
