@@ -4,6 +4,9 @@ import {connectAuthEmulator, getAuth, onIdTokenChanged, signInWithEmailAndPasswo
 import {api} from './api';
 import type {Mall} from '@never-lose-it/recovery-logic';
 import {setTokenProvider} from './session';
+import {Icon} from './ui';
+import mallPreview from '../../docs/screenshots/explore-floor3.png';
+import './account.css';
 
 const App=lazy(()=>import('./App').then(module=>({default:module.App})));
 
@@ -53,19 +56,44 @@ export function AccountGate() {
     return () => { revision++; unsubscribe(); setTokenProvider(undefined); };
   }, []);
   if (!account && exploring) return <App onSignIn={()=>setExploring(false)}/>;
-  if (!auth) return <main className="builder-screen"><h1>Sign-in setup required</h1><p>Configure the Firebase web application to enable customer and staff sign-in.</p><button className="secondary-button" onClick={()=>setExploring(true)}>Explore without signing in</button></main>;
-  if (account) return <App key={account.uid} publishedMall={account.mall} account={account} onSignOut={() => {void signOut(auth).catch(()=>setError('Sign-out failed. Try again.'));}} accountError={error}/>;
-  return <main className="builder-screen"><h1>Sign in to Never Lose It</h1>
-    <form className="report-form" onSubmit={async event => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      setPending(true); setError('');
-      try { await signInWithEmailAndPassword(auth, String(form.get('email')), String(form.get('password'))); }
-      catch { setError('Unable to sign in. Check your details and connection.'); setPending(false); }
-    }}>
-      <label>Email<input required type="email" autoComplete="username" name="email"/></label>
-      <label>Password<input required type="password" autoComplete="current-password" name="password"/></label>
-      <button className="primary-button" disabled={pending}>Sign in</button>
-      {error && <p role="alert">{error}</p>}
-    </form><button className="secondary-button" onClick={()=>setExploring(true)}>Explore without signing in</button></main>;
+  if (account && auth) return <App key={account.uid} publishedMall={account.mall} account={account} onSignOut={() => {void signOut(auth).catch(()=>setError('Sign-out failed. Try again.'));}} accountError={error}/>;
+
+  return <main className="account-page">
+    <div className="account-layout">
+      <section className="account-card" aria-labelledby="account-title">
+        <div className="account-brand">
+          <span className="brand-mark"><Icon name="pin"/></span>
+          <span>Never Lose It</span>
+        </div>
+        <h1 id="account-title">{auth ? 'Sign in to Never Lose It' : 'Explore Lexus Mall'}</h1>
+        <p className="account-intro">{auth ? 'Sign in to report a lost item and track its recovery.' : 'Sign-in is unavailable. You can still explore the mall.'}</p>
+        {auth && <form className="account-form" onSubmit={async event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          setPending(true);
+          setError('');
+          try {
+            await signInWithEmailAndPassword(auth, String(form.get('email')), String(form.get('password')));
+          } catch {
+            setError('Unable to sign in. Check your details and connection.');
+            setPending(false);
+          }
+        }}>
+          <label>Email<input required type="email" autoComplete="username" name="email"/></label>
+          <label>Password<input required type="password" autoComplete="current-password" name="password"/></label>
+          {error && <p className="account-error" role="alert">{error}</p>}
+          <button className="primary-button" disabled={pending}>{pending ? 'Please wait…' : 'Sign in'}</button>
+        </form>}
+        <button className="account-guest" onClick={()=>setExploring(true)}>
+          Explore without signing in <span aria-hidden="true">→</span>
+        </button>
+      </section>
+      <figure className="account-preview">
+        <div className="account-preview-image">
+          <img src={mallPreview} alt="Pastel 3D floor plan of Lexus Mall"/>
+        </div>
+        <figcaption>Lexus Mall <span>Floor 3</span></figcaption>
+      </figure>
+    </div>
+  </main>;
 }
