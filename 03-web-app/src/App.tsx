@@ -545,20 +545,23 @@ export function App({ account, onSignOut, accountError, onSignIn, publishedMall 
               <span className="count">{reports.length + backend.history.length}</span>
             )}
           </button>
-          <button className="ai-status-button" onClick={() => setDialog('activity')}>
-            {backend.state === 'connecting' ? (
-              'Connecting…'
-            ) : (
-              <AiBadge
-                demo={!account}
-                connected={backend.state === 'connected'}
-                health={backend.health}
-                mode={backend.history[0]?.aiMode}
-                busy={backend.busy}
-                events={backend.events}
-              />
-            )}
-          </button>
+          {/* Service status is for staff and the offline map; signed-in customers see AI labels on their results instead. */}
+          {(!account || account.staff) && (
+            <button className="ai-status-button" onClick={() => setDialog('activity')}>
+              {backend.state === 'connecting' ? (
+                'Connecting…'
+              ) : (
+                <AiBadge
+                  demo={!account}
+                  connected={backend.state === 'connected'}
+                  health={backend.health}
+                  mode={backend.history[0]?.aiMode}
+                  busy={backend.busy}
+                  events={backend.events}
+                />
+              )}
+            </button>
+          )}
         </nav>
       </header>
       {screen === 'explore' ? (
