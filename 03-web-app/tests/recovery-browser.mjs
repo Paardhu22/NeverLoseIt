@@ -17,7 +17,8 @@ await new Promise(resolve=>probe.close(resolve));
 const target='http://127.0.0.1:'+port;
 const authPort=Number(process.env.AUTH_TEST_PORT);
 const firestorePort=Number(process.env.FIRESTORE_TEST_PORT);
-const project='demo-nli-web-test';
+// Must match the project the Auth/Firestore emulators were started with (see 02-recovery-logic "emulators").
+const project=process.env.FIREBASE_TEST_PROJECT ?? 'demo-neverloseit';
 const authenticated=Boolean(authPort);
 for(const value of [authPort,firestorePort]) if(value) assert.ok(Number.isInteger(value)&&value>0&&value<=65535);
 async function newAccount(){
