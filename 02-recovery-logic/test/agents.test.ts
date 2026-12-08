@@ -1,10 +1,12 @@
 import { assert, equal, test } from './harness';
 import { demoItems, demoMall } from '../src/demo-data';
 import { demoPrivateRecords } from '../src/demo-private';
-import { createInMemoryRecoveryService } from '../src/service';
+import { createMemoryRepository } from '../src/memory-repository';
+import { createRepoRecoveryService } from '../src/repo-service';
 import { createCoordinator } from '../server/coordinator';
 import { createEventHub } from '../server/events';
 import { createApiServer } from '../server/http';
+import { createDemoAuthenticator } from '../server/auth';
 import { describeError } from '../server/gemini';
 import type { GeminiJsonClient, GeminiRequest } from '../server/gemini';
 
@@ -34,16 +36,17 @@ function fakeClient(mode: 'good' | 'broken' | 'garbage' = 'good'): GeminiJsonCli
   };
 }
 
-function setup(client?: GeminiJsonClient, env: Record<string, string> = {}) {
+async function setup(client?: GeminiJsonClient, env: Record<string, string> = {}) {
   const hub = createEventHub();
-  const svc = createInMemoryRecoveryService({ mall: demoMall, items: demoItems, privateRecords: demoPrivateRecords });
+  const svc = await createRepoRecoveryService({ repo: createMemoryRepository(), defaultMall: demoMall, staffIds: ['staff-demo', 'staff-2'] });
+  await svc.seedOnce('demo', { items: demoItems, privateRecords: demoPrivateRecords });
   const coordinator = createCoordinator({ svc, hub, client });
   return { hub, svc, coordinator, env };
 }
 const lost = { description: 'black smartphone in a clear case', category: 'phones', lastSeenFloorId: 'f3', lastSeenStoreId: 'rare-rabbit', lastSeenAt: '2026-12-08T09:30:00+05:30' };
 
 test('live path: every agent reports source "gemini"; strong match starts verification; private details stay out', async () => {
-  const { coordinator } = setup(fakeClient());
+  const { coordinator } = await setup(fakeClient());
   const r = await coordinator.handleLostReport({ input: lost, image: { bytes: PNG, mimeType: 'image/png' }, claimantRef: 'visitor-1', runId: 'run-live-0001' });
   assert(r.ok, r.ok ? '' : JSON.stringify(r.error));
   equal(r.value.aiMode, 'live');
@@ -62,7 +65,7 @@ test('live path: every agent reports source "gemini"; strong match starts verifi
 });
 
 test('offline fallback: no key => mock, labelled as mock, still functional', async () => {
-  const { coordinator } = setup(undefined);
+  const { coordinator } = await setup(undefined);
   const r = await coordinator.handleLostReport({ input: lost, image: { bytes: PNG, mimeType: 'image/png' }, imageName: 'black-phone.png', claimantRef: 'v' });
   assert(r.ok);
   equal(r.value.aiMode, 'mock');
@@ -74,7 +77,7 @@ test('offline fallback: no key => mock, labelled as mock, still functional', asy
 
 test('a failing or garbage Gemini response falls back per agent and says so', async () => {
   for (const mode of ['broken', 'garbage'] as const) {
-    const { coordinator } = setup(fakeClient(mode));
+    const { coordinator } = await setup(fakeClient(mode));
     const r = await coordinator.handleLostReport({ input: lost, image: { bytes: PNG, mimeType: 'image/png' }, imageName: 'black-phone.png' });
     assert(r.ok, mode);
     equal(r.value.aiMode, 'mock', mode);
@@ -85,7 +88,7 @@ test('a failing or garbage Gemini response falls back per agent and says so', as
 });
 
 test('no convincing match => staff search task; text-only report works without any photo', async () => {
-  const { coordinator, svc } = setup(fakeClient());
+  const { coordinator, svc } = await setup(fakeClient());
   const r = await coordinator.handleLostReport({ input: { description: 'a red umbrella with a wooden handle', category: 'other', lastSeenFloorId: 'f1' } });
   assert(r.ok);
   equal(r.value.tasks.map(t => t.kind), ['search-for-item']);
@@ -97,7 +100,7 @@ test('no convincing match => staff search task; text-only report works without a
 });
 
 test('found item: Verification Agent writes safe questions; leaking ones are replaced; answers never leave the server', async () => {
-  const { coordinator, svc } = setup(fakeClient());
+  const { coordinator, svc } = await setup(fakeClient());
   const open = await coordinator.handleLostReport({ input: lost, claimantRef: 'owner-1' });
   assert(open.ok);
   const r = await coordinator.handleFoundItem({ input: { checkpointId: 'f1-cp1', foundAt: '2026-12-08T11:30:00+05:30' }, image: { bytes: PNG, mimeType: 'image/png' } });
@@ -120,9 +123,9 @@ test('found item: Verification Agent writes safe questions; leaking ones are rep
 });
 
 test('HTTP API: health, layout swap, image upload, SSE stream, claims and staff auth', async () => {
-  const { svc, coordinator, hub } = setup(fakeClient());
+  const { svc, coordinator, hub } = await setup(fakeClient());
   const env = { STAFF_TOKEN: 'tok' };
-  const server = createApiServer({ svc, coordinator, hub, client: fakeClient(), env });
+  const server = createApiServer({ svc, coordinator, hub, client: fakeClient(), env, auth: createDemoAuthenticator(env) });
   await new Promise<void>(res => server.listen(0, '127.0.0.1', res));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const get = async (path: string, init?: RequestInit) => ({ status: (await fetch(base + path, init)).status, body: await (await fetch(base + path, init)).json() as { ok: boolean; value?: any; error?: any } });
@@ -131,13 +134,18 @@ test('HTTP API: health, layout swap, image upload, SSE stream, claims and staff 
     equal([health.ok, health.value.ai.mode, health.value.ai.model], [true, 'live', 'fake-gemini']);
     assert(!JSON.stringify(health).includes('GEMINI_API_KEY'));
 
-    const swapped = await fetch(`${base}/api/mall`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(demoMall) });
+    const staffAuth = { authorization: 'Bearer tok', 'x-staff-id': 'staff-demo' };
+    equal((await fetch(`${base}/api/mall`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(demoMall) })).status, 401, 'layout edits need a signed-in staff member');
+    const swapped = await fetch(`${base}/api/mall`, { method: 'PUT', headers: { 'content-type': 'application/json', ...staffAuth }, body: JSON.stringify(demoMall) });
     equal(swapped.status, 200);
-    equal((await fetch(`${base}/api/mall`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', name: 'x', floors: [] }) })).status, 422);
+    equal((await fetch(`${base}/api/mall`, { method: 'PUT', headers: { 'content-type': 'application/json', ...staffAuth }, body: JSON.stringify({ id: 'x', name: 'x', floors: [] }) })).status, 422);
 
     // Open the SSE stream BEFORE posting, then upload a real image as multipart.
+    const me = { 'x-demo-user': 'visitor-9' };
     const runId = 'run-http-smoke-1';
-    const stream = await fetch(`${base}/api/runs/${runId}/events`);
+    const reserved = await (await fetch(`${base}/api/runs`, { method: 'POST', headers: { 'x-run-id': runId, ...me } })).json() as any;
+    equal(reserved.value.runId, runId);
+    const stream = await fetch(`${base}${reserved.value.eventsUrl}`);
     equal(stream.headers.get('content-type'), 'text/event-stream; charset=utf-8');
     const seen: string[] = [];
     const reader = stream.body!.getReader();
@@ -148,7 +156,7 @@ test('HTTP API: health, layout swap, image upload, SSE stream, claims and staff 
     const form = new FormData();
     for (const [k, v] of Object.entries({ ...lost, claimantRef: 'visitor-9' })) form.set(k, v);
     form.set('image', new Blob([PNG], { type: 'image/png' }), 'black-phone.png');
-    const created = await fetch(`${base}/api/lost-reports`, { method: 'POST', headers: { 'x-run-id': runId }, body: form });
+    const created = await fetch(`${base}/api/lost-reports`, { method: 'POST', headers: { 'x-run-id': runId, ...me }, body: form });
     const cj = await created.json() as any;
     equal(created.status, 201);
     equal(cj.value.runId, runId);
@@ -161,8 +169,8 @@ test('HTTP API: health, layout swap, image upload, SSE stream, claims and staff 
     // Bad uploads are rejected by file signature, not by name.
     const fake = new FormData();
     fake.set('description', 'x'); fake.set('image', new Blob(['not an image'], { type: 'image/png' }), 'evil.png');
-    equal((await fetch(`${base}/api/lost-reports`, { method: 'POST', body: fake })).status, 415);
-    equal((await fetch(`${base}/api/lost-reports`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' })).status, 400);
+    equal((await fetch(`${base}/api/lost-reports`, { method: 'POST', headers: me, body: fake })).status, 415);
+    equal((await fetch(`${base}/api/lost-reports`, { method: 'POST', headers: { 'content-type': 'application/json', ...me }, body: '{nope' })).status, 400);
 
     // Public data and routing
     const inv = (await get('/api/checkpoints/f2-cp1/items?category=bags')).body;
@@ -173,7 +181,7 @@ test('HTTP API: health, layout swap, image upload, SSE stream, claims and staff 
     // Claim answers -> staff review, with auth
     const claimId = cj.value.verification.claim.id as string;
     const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
-    const answered = await (await post(`/api/claims/${claimId}/answers`, { answers: { wallpaper: 'golden retriever puppy', sticker: 'blue star sticker', 'pin-hint': '4821' } })).json() as any;
+    const answered = await (await post(`/api/claims/${claimId}/answers`, { answers: { wallpaper: 'golden retriever puppy', sticker: 'blue star sticker', 'pin-hint': '4821' } }, me)).json() as any;
     equal(answered.value.outcome, 'submitted-for-review');
     equal((await fetch(`${base}/api/staff/tasks`)).status, 401, 'staff routes need the token');
     const auth = { authorization: 'Bearer tok', 'x-staff-id': 'staff-demo' };

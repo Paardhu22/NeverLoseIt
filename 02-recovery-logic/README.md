@@ -83,10 +83,9 @@ Demo answers for `demo-01`: lock screen "golden retriever puppy", sticker "blue 
 `demo-02`: "silver elephant charm", "dark green", "red lip balm". These live in `demo-private.ts` (fake, server entry only).
 
 ## Honest status
-- Image analysis is a **mock** (`source:'mock'`, labels from the file name). No Google service is called; nothing here is live.
-- Google plan: implement `ImageAnalyzer` (server-side, credentials from server env, never `VITE_*`), wrap with `withFallback` so mock mode survives outages.
-- Importing `./server` in a browser bundle ships the fake demo secrets; acceptable for demo data only. Real data needs a server behind the same interface.
-- Staff "auth" in the mock is an allow-list. A real server must authenticate staff.
+- The pure functions and the in-memory service (`createInMemoryRecoveryService`) are offline mocks; the **HTTP server** under `server/` adds Gemini, Firebase Auth and Firestore (below).
+- The offline `ImageAnalyzer` reads the file name only (`source:'mock'`); the server's Visual agent sends the real pixels to Gemini when a key is set.
+- Importing `./server` in a browser bundle ships the fake demo secrets; acceptable for demo data only. Real data runs behind the HTTP server.
 
 Tests: `npm test -w @never-lose-it/recovery-logic` (needs Node ≥ 22.18). Typecheck: `npm run typecheck`.
 
@@ -101,54 +100,91 @@ a lost report or found item is submitted: recommends checkpoints, starts verific
 Final ownership approval stays with staff.
 
 ## Start
+
+Two explicit choices are required (there is no unsafe default; the server refuses to start without `AUTH_MODE`):
+
+| Mode | Command | Use |
+|---|---|---|
+| Local demo, no accounts | `AUTH_MODE=demo PERSISTENCE=memory npm run serve` | Offline demo. Identities are **not verified**; allowed only on a loopback `HOST` and never with `NODE_ENV=production`. |
+| Local, real sign-in, no cloud credentials | terminal 1 `npm run emulators`, terminal 2 `npm run seed:emulator-users && npm run serve:local` | Firebase Auth + Firestore **emulators** (Java required). Test accounts only. Data is lost when the emulators stop. |
+| Real Firebase project | `AUTH_MODE=firebase PERSISTENCE=firestore FIREBASE_PROJECT_ID=… npm run serve` | Needs Firestore credentials (see [Google services](../docs/evaluation/07-google-services.md)). |
+
 ```sh
 cd 02-recovery-logic
-cp .env.example .env        # then set GEMINI_API_KEY (https://aistudio.google.com/apikey). Never commit .env. Never use a VITE_ prefix.
-npm install                 # from the repo root once: adds @google/genai + @types/node
-npm run serve               # → http://127.0.0.1:8787   (or: npm run serve -w @never-lose-it/recovery-logic)
+cp .env.example .env     # set GEMINI_API_KEY (https://aistudio.google.com/apikey). Never commit .env. Never use a VITE_ prefix.
+npm install              # from the repo root once
 ```
-No key (or `AI_MODE=mock`) → everything still works in **mock** mode. `GET /api/health` shows `ai.mode: "live" | "mock"`.
-Vite: add `server.proxy = { '/api': 'http://127.0.0.1:8787' }` or call the origin directly (CORS allows `localhost:5173`; change with `CORS_ORIGINS`).
+No Gemini key (or `AI_MODE=mock`) → everything still works in **mock** mode. `GET /api/health` shows `ai.mode`, `auth.mode` and `persistence`.
+The Vite dev server proxies `/api` to `http://127.0.0.1:8787` (CORS allows `localhost:5173`; change with `CORS_ORIGINS`).
+Tests: `npm test` (memory, no Firebase needed) and `npm run test:emulators` (adds Firestore + Auth emulator suites).
+
+## Authentication and authorisation contract
+
+* **Customers and staff** send `Authorization: Bearer <Firebase ID token>` (`await user.getIdToken()`). The server verifies it with the Admin SDK on every request.
+* **Roles are decided only by the server**: custom claim `role: "staff" | "admin"` (set with the Admin SDK) or the `STAFF_UIDS` / `ADMIN_UIDS` allow-lists. A client cannot assign itself a role; `x-staff-id` is ignored in `firebase` mode.
+* Anonymous Firebase accounts are rejected unless `ALLOW_ANONYMOUS_CUSTOMERS=true`, and can never be staff.
+* The caller's uid **is** the claimant/owner: `claimantRef` in a request body is ignored in `firebase` mode. Claims, reports, run streams and lost-item photos are readable only by their owner (and staff); other users get `404`.
+* `demo` mode (loopback only): customers send `x-demo-user: <visitor id>`; staff send `x-staff-id` (must be in `STAFF_IDS`) plus `Authorization: Bearer $STAFF_TOKEN` when set.
+* Errors: `401 unauthenticated|invalid-token` (no/bad credentials) · `403 unauthorized` (wrong role) · `404` (not yours / unknown) · `409 duplicate-claim` · `413 image-too-large` · `415 bad-image` · `429 rate-limited` · `503 storage-unavailable`.
+
+| Route class | Who |
+|---|---|
+| `GET /api/health`, inventory summary/items, routes, nearest | public (no identities, no private data) |
+| `GET /api/me`, `/api/me/reports`, `/api/me/notifications`, `/api/me/history`, `POST /api/me/notifications/:id/read` | signed-in user (own data only) |
+| `POST /api/analyze-image`, `/api/lost-reports`, `/api/claims`, `/api/claims/:id/answers`, `GET /api/claims/:id`, `GET /api/reports/:id`, `POST /api/runs`, run events | signed-in user, bound to the owner |
+| `PUT /api/mall`, `POST /api/found-items`, `POST /api/ai/ping`, everything under `/api/staff/*`, `GET /api/images/:id` for found items | staff / admin |
+
+## Persistence (Firestore)
+
+`PERSISTENCE=firestore` stores everything through the Firebase Admin SDK (server only; `firestore.rules` denies all browser access). Collections are created by the first write:
+`meta` (layout, seed markers), `items`, `privateRecords` (**never returned by any endpoint**), `reports`, `claims`, `tasks`, `users` + `users/{uid}/events` (history and notifications), `runs`.
+Claim start (item reservation), answers, approval and handoff run in Firestore **transactions**, so two people cannot both reserve an item and tasks/notifications never lag the claim state. Demo data is inserted once (a `meta/seed-demo-v1` marker). Every query is bounded (`limit`) and needs no composite index.
+Uploaded photos are **not** stored in Firestore (Spark plan, no Cloud Storage): they stay in server memory for `IMAGE_RETENTION_HOURS` (default 24), capped by count and total bytes.
 
 ## Live vs mock: always label it
 Every agent result and event carries `source`: `"gemini"` (real call succeeded) · `"mock"` (offline stand-in or fallback after a failed call) ·
 `"rules"` (deterministic code, no AI). `CoordinatorResult.aiMode` is `live | mock | mixed | none`. Show a "Demo AI (mock)" badge whenever
 `source === 'mock'`. Types: `AgentEvent`, `CoordinatorResult`, `VisualAnalysis`, `MatchExplanation` (all exported from the package root).
+Reliability: each call has a timeout (`GEMINI_TIMEOUT_MS`), one retry on transient errors (`GEMINI_MAX_RETRIES`), an optional second model (`GEMINI_FALLBACK_MODEL`) for 503/429, a low thinking level for speed, and an hourly call budget (`GEMINI_MAX_CALLS_PER_HOUR`). If everything fails the agent falls back to the offline mock and says so.
 
 ## Real-time agent events (SSE)
-Pick a `runId` (8–64 chars `[A-Za-z0-9_-]`), open the stream, then POST with header `x-run-id`:
+A browser `EventSource` cannot send headers, so reserve the run first (signed in) and use the returned short-lived ticket:
 ```ts
-const runId = `run-${crypto.randomUUID()}`;
-const es = new EventSource(`/api/runs/${runId}/events`);          // replays past events, closes itself on `end`
-es.addEventListener('agent', e => addEvent(JSON.parse(e.data)));   // AgentEvent {seq, agent, type, source, message, data?}
+const { runId, eventsUrl } = (await api('POST', '/api/runs')).value;      // eventsUrl includes ?ticket=… valid for this run only
+const es = new EventSource(eventsUrl);                                     // replays past events, closes itself on `end`
+es.addEventListener('agent', e => addEvent(JSON.parse(e.data)));           // AgentEvent {seq, agent, type, source, message, data?}
 es.addEventListener('end', () => es.close());
-const res = await fetch('/api/lost-reports', { method: 'POST', headers: { 'x-run-id': runId }, body: formData });
+await api('POST', '/api/lost-reports', formData, { 'x-run-id': runId });   // a run id belongs to the first user who uses it
 ```
 The POST response also contains the full `events` array, so you can skip SSE and replay it. Agents: `coordinator | visual | matching | verification`;
-types: `started | progress | completed | fallback | failed`. `data` holds counts/ids only, never private details.
+types: `started | progress | completed | fallback | failed`. `data` holds counts/ids only, never private details. Finished runs are stored with their owner (`GET /api/runs/:id`).
 
 ## Endpoints
 All responses are `{ok:true,value}` or `{ok:false,error:{code,message,field?}}` (report forms may return `error` as an array). Uploads: multipart field
-`image` (JPEG/PNG/WebP/GIF, ≤ 10 MB, checked by file signature) or JSON `imageBase64`.
+`image` (JPEG/PNG/WebP/GIF, decoded size ≤ `MAX_IMAGE_BYTES` = 6 MB, request ≤ 10 MB, checked by file signature) or JSON `imageBase64`.
 
 | Method & path | Body | Returns |
 |---|---|---|
-| `GET /api/health` | | `{ai:{mode,model}, staffAuth, mallId}` |
-| `POST /api/ai/ping` | | live test call to Gemini: `{live, model, reply \| message}` |
-| `PUT /api/mall` | Mall JSON (send `lexusMall` once at app start) | `{report}` layout validation; `422` if it has errors |
+| `GET /api/health` | | `{ai:{mode,model}, auth:{mode}, persistence, mallId}` |
+| `POST /api/ai/ping` (staff) | | live test call to Gemini: `{live, model, reply \| message}` |
+| `PUT /api/mall` (staff) | Mall JSON | `{report}` layout validation; `422` if it has errors |
 | `GET /api/inventory/summary` | | per-checkpoint counts by category |
 | `GET /api/checkpoints/:id/items?category=&q=&sort=&limit=&offset=` | | `{items,total,hasMore,categoryCounts}` |
 | `POST /api/route` · `/api/route/options` | `{from, checkpointId, options?}` | `MallRoute` · alternatives (fastest/step-free/no-stairs) |
 | `POST /api/nearest` | `{from, limit?, options?}` | nearest checkpoints by travel time |
+| `POST /api/runs` | optional `x-run-id` | `{runId, ticket, eventsUrl, expiresInSec}` |
 | `POST /api/analyze-image` | multipart `image`, `hint?` | Visual agent preview: `{visual, events, aiMode, runId}` |
-| `POST /api/lost-reports` | multipart/JSON: `description, category (or "auto"), lastSeenFloorId, lastSeenStoreId?, lastSeenAt?, title?, claimantRef?, image?` | `CoordinatorResult` (201): `report, plan{candidates+routes}, explanations, recommendedCheckpoints, verification?, tasks, events` |
-| `POST /api/found-items` | multipart/JSON: `checkpointId? (omit + foundStoreId = nearest), category, title?, description?, foundAt?, foundStoreId?, privateDetails? (JSON), image?` | `CoordinatorResult` (201): `item, visual, potentialOwners, tasks, events` |
-| `POST /api/claims` | `{itemId, claimantRef, reportId?}` | `{claim, prompts}` (questions only) |
+| `POST /api/lost-reports` | multipart/JSON: `description, category (or "auto"), lastSeenFloorId, lastSeenStoreId?, lastSeenAt?, title?, image?` | `CoordinatorResult` (201): `report, plan{candidates+routes}, explanations, recommendedCheckpoints, verification?, tasks, events` |
+| `POST /api/found-items` (staff) | multipart/JSON: `checkpointId? (omit + foundStoreId = nearest), category, title?, description?, foundAt?, foundStoreId?, privateDetails? (JSON), image?` | `CoordinatorResult` (201): `item, visual, potentialOwners, tasks, events` |
+| `POST /api/claims` | `{itemId, reportId?}` | `{claim, prompts}` (questions only) |
 | `POST /api/claims/:id/answers` | `{answers:{[promptId]:string}}` | `{claim, outcome}` (`submitted-for-review \| try-again \| locked`) |
-| `GET /api/claims/:id` | | `{claim, prompts?}` |
-| `GET /api/runs/:runId/events` | | SSE stream; `GET /api/runs/:runId` = JSON replay |
+| `GET /api/claims/:id` | | `{claim, prompts?}` (claimant only) |
+| `GET /api/reports/:id` · `/api/me/reports` | | the caller's report(s) |
+| `GET /api/me/notifications?unread=true` · `/api/me/history` | | `{events:[{id,kind,title,body,notify,createdAt,readAt?,reportId?,itemId?,claimId?,checkpointId?}], unread}`; `POST /api/me/notifications/:id/read` |
+| `GET /api/runs/:runId/events?ticket=` | | SSE stream; `GET /api/runs/:runId` = JSON replay (owner or staff) |
+| `GET /api/images/:id` | | uploaded photo: staff for any; the uploader for their own lost-item photo |
 
-Staff (`Authorization: Bearer $STAFF_TOKEN` when set, plus `x-staff-id`, default `staff-demo`):
+Staff only (`/api/staff/*`):
 
 | Method & path | Body | Returns |
 |---|---|---|
@@ -158,21 +194,19 @@ Staff (`Authorization: Bearer $STAFF_TOKEN` when set, plus `x-staff-id`, default
 | `GET /api/staff/tasks?status=&assignee=` | | `RecoveryTask[]` (`review-claim`, `prepare-handoff`, `search-for-item`, `notify-reporter`) |
 | `POST /api/staff/tasks/:id/assign` | `{assigneeId?}` (omit = least-loaded) | task |
 | `POST /api/staff/tasks/:id/status` | `{status:'in-progress'\|'done'\|'cancelled'}` | task |
-| `GET /api/staff/images/:id` | | the uploaded photo for item/report id (staff only) |
 
-Coordinator rules: strong match (score ≥ 0.75) **and** a `claimantRef` → verification starts automatically (item becomes `pending`, questions returned);
-score 0.5–0.75 → "review and start verification"; below 0.5 → a `search-for-item` staff task at the nearest checkpoint. A new found item that matches
-an open report creates `notify-reporter` tasks.
+Coordinator rules: strong match (score ≥ 0.75) → verification starts automatically for the signed-in reporter (item becomes `pending`, questions returned);
+score 0.5–0.75 → "review and start verification"; below 0.5 → a `search-for-item` staff task at the nearest checkpoint. A convincing match writes a durable in-app
+notification for the reporter; a new found item that matches an open report notifies that reporter and creates `notify-reporter` tasks. Claim progress
+(under review, approved, rejected, locked, expired, returned) also notifies the claimant. Notifications are **in-app only**: no email, SMS or push is sent.
 
 ## Privacy and honesty notes
-- **Uploaded photos are private**: they are never served publicly (an item photo could reveal the very details used as verification questions). Staff can fetch them; `FoundItem.imageUrl` is not set.
-- Private distinguishing details and expected answers live only in server memory; they are absent from events and every non-staff response (asserted in tests).
+- **Uploaded photos are private**: never served publicly (an item photo could reveal the very details used as verification questions). `FoundItem.imageUrl` is not set.
+- Private distinguishing details and expected answers live only in server storage (`privateRecords`); they are absent from events, notifications and every non-staff response (asserted in tests).
 - When live, photos and descriptions are sent to Google's Gemini API. Use demo data only until that is acceptable for real visitors.
-- Model output is validated and clipped; identifiers (emails, phone/serial numbers) are stripped from public text; a generated question that contains its own answer is replaced by a safe template.
-- State is in memory (restart = reset) and staff auth is a shared token + allow-list. This is a demo server, not production auth/storage.
-- **Verified**: typecheck, 92 tests (fake Gemini client, multipart upload, SSE, fallback, staff flow) and a real server run in which the real SDK reached Google and handled an invalid-key rejection with per-agent fallback.
-  **Not verified**: a *successful* live Gemini response; that needs a valid key. If the default model id (`gemini-3.5-flash`) is unavailable to your key, set `GEMINI_MODEL`; use `POST /api/ai/ping` to check.
-
+- Model output is validated and clipped; identifiers (emails, phone/serial numbers) are stripped from public text; a generated question that contains its own answer is replaced by a safe template. User text and images are passed as data, never as instructions.
+- The in-memory vault and rate limiters are per process. Run one instance, or add a shared limiter in front, for a multi-instance deployment.
+- Verification evidence and known limits: see [security](../docs/evaluation/02-security.md), [Google services](../docs/evaluation/07-google-services.md) and [testing](../docs/evaluation/04-testing.md).
 
 ---
 
