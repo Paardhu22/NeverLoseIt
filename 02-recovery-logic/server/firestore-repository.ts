@@ -14,7 +14,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import type { App } from 'firebase-admin/app';
 import { ACTIVE_CLAIM_STATUSES, StorageError } from '../src/repository';
-import type { ItemQuery, RecoveryRepository, RunRecord, StoredReport, Tx, UserEvent, UserProfile } from '../src/repository';
+import type { ItemQuery, MallMeta, RecoveryRepository, RunRecord, StoredReport, Tx, UserEvent, UserProfile } from '../src/repository';
 import type { FoundItem, Mall } from '../src/schema';
 import type { RecoveryTask } from '../src/tasks';
 import { parseTime } from '../src/text';
@@ -118,7 +118,11 @@ export function createFirestoreRepository(app: App, options: { databaseId?: stri
       const raw = data<{ json?: string }>(await col('meta').doc('mall').get());
       return raw?.json ? (JSON.parse(raw.json) as Mall) : undefined;
     }),
-    putMall: mall => guard(async () => { await col('meta').doc('mall').set({ json: JSON.stringify(mall), updatedAt: new Date().toISOString() }); }),
+    putMall: (mall, meta, now) => guard(async () => { await col('meta').doc('mall').set({ json: JSON.stringify(mall), updatedAt: now ?? new Date().toISOString(), published: meta?.published ?? false, updatedBy: meta?.by ?? null }); }),
+    getMallMeta: () => guard(async () => {
+      const raw = data<{ published?: boolean; updatedAt?: string; updatedBy?: string | null }>(await col('meta').doc('mall').get());
+      return { published: raw?.published === true, ...(raw?.updatedAt ? { updatedAt: raw.updatedAt } : {}), ...(raw?.updatedBy ? { updatedBy: raw.updatedBy } : {}) };
+    }),
 
     listItems: ({ checkpointId, status, limit }: ItemQuery) => guard(async () => {
       let q: Query = col('items');

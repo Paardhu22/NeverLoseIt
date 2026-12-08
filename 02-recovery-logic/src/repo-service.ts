@@ -61,7 +61,10 @@ export type RepoRecoveryService = Omit<RecoveryService, 'getClaim' | 'submitClai
   listOpenReports(limit?: number): Promise<StoredReport[]>;
   getItem(id: string): Promise<FoundItem | undefined>;
   categoryCountsAt(checkpointId: string): Promise<ReturnType<typeof categoryCounts>>;
-  updateMall(mall: Mall): Promise<void>;
+  /** Staff publish a layout: it is persisted and served to every signed-in session. */
+  updateMall(mall: Mall, by?: string): Promise<void>;
+  /** The current layout with how it got there (`published` = staff pushed it; otherwise the built-in default). */
+  currentMall(): Promise<{ mall: Mall; published: boolean; updatedAt?: string; updatedBy?: string }>;
   /** Expire overdue claims and release their items. Returns the ids that expired. */
   sweepExpired(): Promise<string[]>;
   isStaff(uid: string): Promise<boolean>;
@@ -79,7 +82,7 @@ export async function createRepoRecoveryService(config: RepoServiceConfig): Prom
   const staffIds = new Set(config.staffIds ?? []);
   const maxActive = config.maxActiveClaimsPerClaimant ?? 3;
   let mall = (await repo.getMall()) ?? config.defaultMall;
-  if (!(await repo.getMall())) await repo.putMall(mall);
+  if (!(await repo.getMall())) await repo.putMall(mall, { published: false }, now());
   let graph = buildNavGraph(mall, config.nav);
   let counter = 0;
 
@@ -218,7 +221,8 @@ export async function createRepoRecoveryService(config: RepoServiceConfig): Prom
     repo,
     get graph() { return graph; },
     isStaff,
-    async updateMall(next) { mall = next; graph = buildNavGraph(mall, config.nav); await repo.putMall(next); },
+    async updateMall(next, by) { await repo.putMall(next, { published: true, by }, now()); mall = next; graph = buildNavGraph(mall, config.nav); },
+    async currentMall() { const m = await repo.getMallMeta(); return { mall, ...m }; },
 
     async sweepExpired() {
       const expired: string[] = [];

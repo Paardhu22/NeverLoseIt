@@ -3,7 +3,7 @@
 // guarantees the Firestore adapter gets from `runTransaction`.
 import { parseTime } from './text';
 import { ACTIVE_CLAIM_STATUSES } from './repository';
-import type { ItemQuery, RecoveryRepository, RunRecord, StoredReport, Tx, UserEvent, UserProfile } from './repository';
+import type { ItemQuery, MallMeta, RecoveryRepository, RunRecord, StoredReport, Tx, UserEvent, UserProfile } from './repository';
 import type { FoundItem, Mall } from './schema';
 import type { RecoveryTask } from './tasks';
 import type { Claim, ClaimStatus, PrivateItemRecord } from './verification';
@@ -19,6 +19,7 @@ const byNewest = <T>(time: (x: T) => string | undefined) => (a: T, b: T) => (par
 
 export function createMemoryRepository(seed: MemorySeed = {}): RecoveryRepository {
   let mall = seed.mall;
+  let mallMeta: MallMeta = { published: false };
   const items = new Map((seed.items ?? []).map(i => [i.id, i] as const));
   const records = new Map((seed.privateRecords ?? []).map(r => [r.itemId, r] as const));
   const reports = new Map((seed.reports ?? []).map(r => [r.report.id, r] as const));
@@ -87,7 +88,8 @@ export function createMemoryRepository(seed: MemorySeed = {}): RecoveryRepositor
     kind: 'memory',
     transact,
     async getMall() { return mall; },
-    async putMall(next) { mall = next; },
+    async putMall(next, meta, now) { mall = next; mallMeta = { published: meta?.published ?? false, updatedAt: now, updatedBy: meta?.by }; },
+    async getMallMeta() { return mallMeta; },
 
     async listItems({ checkpointId, status, limit }: ItemQuery) {
       return [...items.values()]

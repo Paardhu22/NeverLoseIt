@@ -275,3 +275,21 @@ test('request budgets: rate limiter windows, hourly Gemini budget, bounded image
   equal(vault.get('d'), undefined, 'images expire');
   equal([isTransient({ status: 503 }), isTransient(new Error('fetch failed')), isTransient({ status: 400 }), isTransient(new Error('API key not valid'))], [true, true, false, false]);
 });
+
+test('layout: any signed-in session reads the published layout; only staff publish; it persists with stable ids', async () => {
+  const api = await startApi();
+  try {
+    equal((await api.call('GET', '/api/mall')).status, 401);
+    const before = (await api.call('GET', '/api/mall', visitor('visitor-a'))).body!.value;
+    equal([before.published, before.mall.id], [false, demoMall.id]);
+    const edited = { ...demoMall, name: 'Published by staff' };
+    equal((await api.call('PUT', '/api/mall', visitor('visitor-a'), edited)).status, 403);
+    equal((await api.call('PUT', '/api/mall', staffCaller(), edited)).status, 200);
+    const after = (await api.call('GET', '/api/mall', visitor('visitor-b'))).body!.value;
+    equal([after.published, after.mall.name, after.updatedBy], [true, 'Published by staff', 'staff-demo']);
+    equal(after.mall.floors.map((f: { id: string }) => f.id), demoMall.floors.map(f => f.id), 'floor, store and checkpoint ids are untouched');
+    // A restarted service on the same store serves the published layout.
+    const again = await createRepoRecoveryService({ repo: api.repo, defaultMall: demoMall, staffIds: [] });
+    equal((await again.currentMall()).mall.name, 'Published by staff');
+  } finally { await api.close(); }
+});

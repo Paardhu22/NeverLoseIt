@@ -45,6 +45,8 @@ export type UserProfile = {
   lastSeenAt: string;
 };
 
+export type MallMeta = { published: boolean; updatedAt?: string; updatedBy?: string };
+
 export type RunKind = 'lost-report' | 'found-item' | 'image-preview';
 /** Durable record of one investigation run. Events hold counts and ids only, never private details. */
 export type RunRecord = {
@@ -89,7 +91,9 @@ export interface RecoveryRepository {
   transact<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 
   getMall(): Promise<Mall | undefined>;
-  putMall(mall: Mall): Promise<void>;
+  /** `published` marks a layout that staff explicitly published (as opposed to the built-in default). */
+  putMall(mall: Mall, meta?: { published?: boolean; by?: string }, now?: string): Promise<void>;
+  getMallMeta(): Promise<MallMeta>;
 
   /** Bounded reads, newest first. */
   listItems(query: ItemQuery): Promise<FoundItem[]>;

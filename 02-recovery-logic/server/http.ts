@@ -255,15 +255,19 @@ export function createApiServer(opts: ApiOptions): Server {
       return send(res, 200, { ok: true, value: stored.report });
     }
 
-    // ---- layout (shared across all users: staff only) ----
+    // ---- layout: any signed-in session reads the canonical layout; only staff publish it ----
+    if (is('GET', '/api/mall')) {
+      await signedIn(req);
+      return send(res, 200, { ok: true, value: await svc.currentMall() });
+    }
     if (is('PUT', '/api/mall')) {
-      const { body } = await staffOnly(req);
+      const { me, body } = await staffOnly(req);
       const { fields } = body;
       const mall = fields as unknown as Mall;
       if (!mall || !Array.isArray(mall.floors)) return error(res, 400, 'bad-mall', 'Send a Mall JSON object.');
       const report = validateMall(mall);
       if (!report.ok) return send(res, 422, { ok: false, error: { code: 'invalid-layout', message: 'The layout has errors.' }, report });
-      await svc.updateMall(mall);
+      await svc.updateMall(mall, me.uid);
       return send(res, 200, { ok: true, value: { report } });
     }
 
@@ -412,7 +416,7 @@ export function createApiServer(opts: ApiOptions): Server {
     if (origin && origins.includes(origin)) {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('vary', 'origin');
-      res.setHeader('access-control-allow-headers', 'content-type, authorization, x-run-id, x-staff-id, x-demo-user');
+      res.setHeader('access-control-allow-headers', 'content-type, authorization, x-run-id, x-staff-id, x-demo-user, ngrok-skip-browser-warning');
       res.setHeader('access-control-allow-methods', 'GET, POST, PUT, OPTIONS');
     }
     if (req.method === 'OPTIONS') { res.writeHead(204); return void res.end(); }
