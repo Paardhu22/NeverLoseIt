@@ -29,6 +29,6 @@ export const demoMall: Mall = {
 };
 
 export const demoItems: FoundItem[] = [
-  { id: 'demo-01', checkpointId: 'f2-cp1', category: 'phones', title: 'Black smartphone', foundAt: '2026-12-08T10:00:00+05:30', status: 'available' },
-  { id: 'demo-02', checkpointId: 'f2-cp1', category: 'bags', title: 'Brown handbag', foundAt: '2026-12-08T10:15:00+05:30', status: 'available' },
+  { id: 'demo-01', checkpointId: 'f2-cp1', category: 'phones', title: 'Black smartphone', foundAt: '2026-12-08T10:00:00+05:30', imageUrl: '/mock-items/black-smartphone.webp', status: 'available' },
+  { id: 'demo-02', checkpointId: 'f2-cp1', category: 'bags', title: 'Brown handbag', foundAt: '2026-12-08T10:15:00+05:30', imageUrl: '/mock-items/brown-leather-handbag.webp', status: 'available' },
 ];
