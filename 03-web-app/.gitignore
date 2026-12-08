@@ -1,0 +1,6 @@
+dist/
+tests/.test-build-*/
+tests/*.png
+.env
+.env.*
+!.env.example

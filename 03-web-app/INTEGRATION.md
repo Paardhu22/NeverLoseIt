@@ -1,0 +1,13 @@
+# Frontend / recovery server
+
+Run the recovery backend independently at `http://127.0.0.1:8787`, then run `npm run dev` from the project root. The frontend calls same-origin `/api`; Vite dev and preview proxy to that backend. Production hosting must provide the same `/api` reverse proxy. Optional server-only settings are documented in `.env.example`. When staff auth requires a token, configure `STAFF_TOKEN` in the proxy's server environment or `03-web-app/.env.local`. Never put Gemini keys or staff tokens in `VITE_*` variables.
+
+The app fetches health, sends the exported `lexusMall` to `PUT /api/mall`, and loads the current checkpoint inventory. Builder edits repeat this synchronization. Lost and found submissions use multipart uploads (up to 10 MB) and an SSE stream opened before POST with the same run ID. POST event replay is deduplicated against SSE. Match ranking, explanations, recommendations and claim questions come from server responses. A configured Gemini key is labeled "Gemini configured" until actual results report live, mixed or mock execution.
+
+Verification answers are transient form state, posted only to the claim endpoint and cleared on submission. No expected answers, private verification records, backend modules or API credentials are imported into the browser. Uploaded item photos are never shown in public inventory; staff photo requests use the protected staff endpoint. Staff actions are demo-grade and execute real backend task assignment, claim decisions and ID-confirmed handoff. Approved collections are loaded through handoff tasks because `/staff/claims` only lists claims still under review.
+
+`CinemaMap` is entered by selecting the exported `f4-imax` store. Seat and cinema corner checkpoint selections use the cinema component's own layout and aisle routing. Interior cinema IDs are not submitted as mall inventory checkpoint IDs. Reports use the IMAX store ID and the registered mall checkpoints.
+
+Disconnected mode keeps the map, layout editor, routing and explicitly local synthetic demo flows. It does not pretend to submit reports or claims to the backend. A failed HTTP mutation is not retried automatically or silently saved as a successful report. Reports from the server are kept in the current tab's result history; backend storage is also in memory.
+
+Essential checks: `npm run test -w @never-lose-it/web-app`, `npm run typecheck -w @never-lose-it/web-app`, `npm run build`. The execution sandbox could not reach the developer's loopback backend or launch Chromium, so a successful live Gemini run and browser end-to-end verification cannot be claimed from this environment.

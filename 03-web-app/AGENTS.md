@@ -1,0 +1,3 @@
+# Codex — web app and integration
+
+Own this workspace only. Build a mobile-first dark UI inspired by the reference: main map, floor selector, bottom sheet or desktop side panel, checkpoint categories, found-item cards, report and verification flows, directions controls. Consume `MallMap` and logic exports rather than duplicate them. Own floor selection, cross-floor transition state and selected checkpoint. Integrate the layout builder screen and final Lexus data from Antigravity. Coordinate changes with other agents; root build/deployment is your responsibility. Keep user-facing demo data clearly marked. No secrets in client code. Make the demo work with no API connection; add Google services later in a server-side integration coordinated with Claude Code.
