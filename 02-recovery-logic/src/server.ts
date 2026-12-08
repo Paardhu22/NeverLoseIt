@@ -16,3 +16,9 @@ export type {
   Claim, ClaimEvaluation, ClaimEvent, HandoffInput, PromptResult, ReviewInput, SecretKind, VerificationOptions,
 } from './verification';
 export { canMoveTask, moveTask, suggestAssignee } from './tasks';
+export { createMemoryRepository } from './memory-repository';
+export type { MemorySeed } from './memory-repository';
+export { createRepoRecoveryService } from './repo-service';
+export type { RepoRecoveryService, RepoServiceConfig, NotifyInput } from './repo-service';
+export { isSafeId, ACTIVE_CLAIM_STATUSES } from './repository';
+export type { RecoveryRepository, Tx, Role, StoredReport, UserEvent, UserEventKind, UserProfile, RunRecord, RunKind } from './repository';

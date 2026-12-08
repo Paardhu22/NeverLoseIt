@@ -1,0 +1,11 @@
+rules_version = '2';
+// Browsers never talk to Firestore. All reads and writes go through the recovery API, which uses the Firebase Admin SDK
+// (service identity, so these rules do not apply to it). Denying everything here means a leaked web config cannot read
+// private verification records or anyone's reports.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
