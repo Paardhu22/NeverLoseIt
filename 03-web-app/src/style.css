@@ -4054,55 +4054,17 @@ body,
   inset: 0;
 }
 
-/* Floor picker and bottom dock share one raised control style, sit above the map controls, and are sized for thumbs. */
-.app-shell .floor-rail,
+/* Bottom dock: raised panel with the same lilac highlight as the floor switch in the top bar. */
 .app-shell .bottom-dock {
+  gap: 4px;
+  padding: 7px;
+  border-radius: 999px;
   background: #1a1520f2;
   border: 1px solid #ffffff2e;
   box-shadow:
     0 12px 32px #000c,
     inset 0 1px #ffffff12;
   backdrop-filter: blur(10px);
-}
-.app-shell .floor-rail {
-  z-index: 60;
-  gap: 6px;
-  padding: 10px 8px;
-  border-radius: 18px;
-}
-.app-shell .floor-rail > span {
-  display: block !important;
-  padding: 0 0 4px;
-  color: #d9cfe3;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-.app-shell .floor-rail button {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  min-height: 48px;
-  border-radius: 12px;
-  color: #e4dbed;
-  font-size: 17px;
-  font-weight: 600;
-}
-.app-shell .floor-rail button:hover {
-  background: #ffffff14;
-}
-.app-shell .floor-rail button[aria-pressed='true'],
-.app-shell .bottom-dock button[aria-pressed='true'] {
-  background: #c9b6e8;
-  color: #141119;
-  box-shadow:
-    0 0 0 3px #c9b6e840,
-    0 4px 14px #c9b6e833;
-}
-.app-shell .bottom-dock {
-  gap: 4px;
-  padding: 7px;
-  border-radius: 999px;
 }
 .app-shell .bottom-dock button {
   min-height: 48px;
@@ -4113,24 +4075,88 @@ body,
   font-size: 15px;
   font-weight: 500;
 }
-.app-shell .bottom-dock button:hover:not([aria-pressed='true']) {
+.app-shell .bottom-dock button:hover:not([aria-pressed='true']),
+.floor-switch button:hover:not([aria-pressed='true']) {
   background: #ffffff14;
   box-shadow: none;
 }
 .app-shell .bottom-dock button:disabled {
   opacity: 0.5;
 }
-@media (max-width: 560px) {
-  .app-shell .floor-rail {
-    gap: 4px;
-    padding: 8px 6px;
+.app-shell .bottom-dock button[aria-pressed='true'],
+.floor-switch button[aria-pressed='true'] {
+  background: #c9b6e8;
+  color: #141119;
+  box-shadow:
+    0 0 0 3px #c9b6e840,
+    0 4px 14px #c9b6e833;
+}
+
+/* Floor switch lives in the top bar, centred, so the floor you're on is always obvious. */
+.floor-switch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 16px;
+  border-radius: 999px;
+  background: #1a1520f2;
+  border: 1px solid #ffffff2e;
+  box-shadow:
+    0 8px 24px #0009,
+    inset 0 1px #ffffff12;
+}
+.floor-switch > span {
+  margin-right: 6px;
+  color: #d9cfe3;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.floor-switch button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #e4dbed;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-shell .topbar {
+  position: relative;
+}
+@media (max-width: 900px) {
+  /* Not enough room beside the brand and links: give the floors their own row at the bottom of the top bar. */
+  .app-shell .topbar {
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-bottom: 10px;
   }
-  .app-shell .floor-rail button {
-    width: 46px;
+  .floor-switch {
+    position: static;
+    transform: none;
+    order: 10;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    padding: 5px 6px 5px 16px;
+  }
+  .floor-switch button {
+    flex: 1;
+    max-width: 64px;
     height: 46px;
-    min-width: 46px;
-    min-height: 46px;
-    font-size: 16px;
+  }
+}
+@media (max-width: 560px) {
+  .app-shell .topbar {
+    padding-top: 6px;
   }
   .app-shell .bottom-dock {
     width: calc(100% - 24px);
@@ -4142,12 +4168,5 @@ body,
     min-height: 48px;
     padding: 0 8px;
     font-size: 14px;
-  }
-}
-@media (max-width: 560px) {
-  /* Keep the map controls clear of the floor picker on narrow screens. */
-  .app-shell .district-map > [role='toolbar'] {
-    left: 12px !important;
-    right: auto !important;
   }
 }

@@ -527,6 +527,21 @@ export function App({ account, onSignOut, accountError, onSignIn, publishedMall 
           </select>
           {!account && <span className="demo-indicator">DEMO</span>}
         </div>
+        {screen === 'explore' && !interior && (
+          <nav className="floor-switch" aria-label="Choose a floor">
+            <span aria-hidden="true">Floor</span>
+            {floors.map((floor) => (
+              <button
+                key={floor.id}
+                aria-label={floor.label}
+                aria-pressed={floorId === floor.id}
+                onClick={() => viewFloor(floor.id)}
+              >
+                {floor.level}
+              </button>
+            ))}
+          </nav>
+        )}
         {accountError && <p role="alert">{accountError}</p>}
         <nav className="topnav" aria-label="Main navigation">
           {account && (
@@ -742,19 +757,6 @@ export function App({ account, onSignOut, accountError, onSignIn, publishedMall 
                 )}
               </div>
             </div>
-            <nav className="floor-rail" aria-label="Choose a floor">
-              <span>FLOOR</span>
-              {[...floors].reverse().map((floor) => (
-                <button
-                  key={floor.id}
-                  aria-label={floor.label}
-                  aria-pressed={floorId === floor.id}
-                  onClick={() => viewFloor(floor.id)}
-                >
-                  {floor.level}
-                </button>
-              ))}
-            </nav>
             <div className="map-caption">
               <span className="caption-dot" />
               <span>

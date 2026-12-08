@@ -41,7 +41,7 @@ try {
   await page.locator('.search-results').getByRole('button',{name:/Rare Rabbit/}).click();
   await page.getByRole('button',{name:/Try the Rare Rabbit story/}).click();
   await page.getByRole('heading',{name:'Your route',exact:true}).waitFor();
-  await page.waitForFunction(() => document.querySelector('.floor-rail button[aria-label="Floor 2"]')?.getAttribute('aria-pressed') === 'true', undefined, {timeout:12000});
+  await page.waitForFunction(() => document.querySelector('.floor-switch button[aria-label="Floor 2"]')?.getAttribute('aria-pressed') === 'true', undefined, {timeout:12000});
   await page.getByRole('button',{name:'Browse checkpoint items'}).click();
   await page.getByRole('heading',{name:'Black smartphone'}).waitFor();
   await page.getByRole('button',{name:'Bags',exact:true}).click();
@@ -55,7 +55,7 @@ try {
   await page.getByRole('button',{name:'Get directions'}).click();
   await page.getByRole('button',{name:'Pause route'}).click();
   await page.getByRole('button',{name:/Continue route|Replay route/}).click();
-  await page.waitForFunction(() => document.querySelector('.floor-rail button[aria-label="Floor 2"]')?.getAttribute('aria-pressed') === 'true', undefined, {timeout:12000});
+  await page.waitForFunction(() => document.querySelector('.floor-switch button[aria-label="Floor 2"]')?.getAttribute('aria-pressed') === 'true', undefined, {timeout:12000});
   assert.equal(await floorRail.getByRole('button',{name:'Floor 2',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Browse checkpoint items'}).click();
   await page.getByRole('button',{name:/This could be mine:/}).first().click();
