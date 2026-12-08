@@ -174,3 +174,72 @@
     display: none;
   }
 }
+.account-quick {
+  display: grid;
+  gap: 10px;
+}
+.account-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 10px;
+  background: #f5f0f8;
+  color: #141119;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.account-google:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.google-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  color: #4285f4;
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 0 0 1px #d6d0dc;
+}
+.account-quick .secondary-button {
+  min-height: 48px;
+}
+.account-note {
+  margin: 0;
+  color: #c6bace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.account-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 16px;
+  color: #c6bace;
+  font-size: 13px;
+}
+.account-divider::before,
+.account-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #3b3145;
+}
+.account-switch {
+  margin: 12px 0 0;
+  padding: 8px 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #d9caed;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}

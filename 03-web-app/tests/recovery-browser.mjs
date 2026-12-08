@@ -71,7 +71,7 @@ try {
     await button('Sign out').waitFor();
   }
   if(authenticated){
-    await button('Explore without signing in').click();
+    await button('Just look at the map').click();
     await page.getByRole('main',{name:'Mall navigation'}).waitFor();
     assert.equal(await button('Staff').count(),0);
     await button('Sign in').click();
