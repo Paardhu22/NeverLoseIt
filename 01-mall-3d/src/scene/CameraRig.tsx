@@ -8,11 +8,14 @@ import type { DetailLevel } from '../interiors/shared';
 export type CameraViewMode = 'isometric' | 'top';
 
 export type CameraRigProps = {
+  reducedMotion?: boolean;
   floorWidth: number;
   floorDepth: number;
   viewMode: CameraViewMode;
   focusPoint: Point | null;
   hasSelectedStore?: boolean;
+  raiseStoreFocus?: boolean;
+  selectedStoreSize?: {width:number;depth:number};
   resetCounter: number;
   zoomStep: { delta: number; counter: number };
   onDetailLevelChange?: (level: DetailLevel) => void;
@@ -28,11 +31,14 @@ const CUTAWAY_AZIMUTH = THREE.MathUtils.degToRad(14);
 const CAMERA_RADIUS = 140;
 
 export function CameraRig({
+  reducedMotion = false,
   floorWidth,
   floorDepth,
   viewMode,
   focusPoint,
   hasSelectedStore = false,
+  raiseStoreFocus,
+  selectedStoreSize,
   resetCounter,
   zoomStep,
   onDetailLevelChange,
@@ -136,20 +142,32 @@ export function CameraRig({
       return;
     }
 
-    const blend = hasSelectedStore ? 0.84 : 0.62;
+    const blend = hasSelectedStore ? 1 : 0.62;
     const blendedX = THREE.MathUtils.lerp(centerX, focusPoint.x, blend);
     const blendedZ =
       THREE.MathUtils.lerp(centerZ, focusPoint.z, blend) +
-      (isPortrait ? floorDepth * 0.08 : 0);
+      (isPortrait && !hasSelectedStore ? floorDepth * 0.08 : 0);
     const target = new THREE.Vector3(blendedX, 0, blendedZ);
     const offset = computeOffset(viewMode, hasSelectedStore && viewMode === 'isometric');
 
+    const maxStoreZoom = selectedStoreSize
+      ? Math.min(size.width * 0.82, size.height * 0.65) / (Math.hypot(selectedStoreSize.width, selectedStoreSize.depth) + 2)
+      : Infinity;
+    desiredZoom.current = hasSelectedStore
+      ? THREE.MathUtils.clamp(maxStoreZoom, fitZoom, fitZoom * 3)
+      : fitZoom * 1.3;
+    if (hasSelectedStore && isPortrait && raiseStoreFocus) {
+      // Shift the view along camera-up to clear the bottom sheet.
+      const screenUp = new THREE.Vector3(0, 1, 0)
+        .addScaledVector(offset, -offset.y / offset.lengthSq())
+        .normalize();
+      target.addScaledVector(screenUp.negate(), size.height * 0.25 / desiredZoom.current);
+    }
     desiredTarget.current.copy(target);
     desiredPosition.current.copy(target).add(offset);
-    desiredZoom.current = fitZoom * (hasSelectedStore ? 1.72 : 1.3);
     isAnimating.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusPoint?.x, focusPoint?.z, hasSelectedStore]);
+  }, [focusPoint?.x, focusPoint?.z, hasSelectedStore, raiseStoreFocus, selectedStoreSize?.width, selectedStoreSize?.depth, size.width, size.height, viewMode]);
 
   // Explicit +/- HUD zoom controls
   useEffect(() => {
@@ -178,7 +196,7 @@ export function CameraRig({
     if (!controls) return;
 
     if (isAnimating.current) {
-      const k = 1 - Math.exp(-5.6 * Math.min(delta, 0.05));
+      const k = reducedMotion ? 1 : 1 - Math.exp(-5.6 * Math.min(delta, 0.05));
       camera.position.lerp(desiredPosition.current, k);
       controls.target.lerp(desiredTarget.current, k);
 
@@ -222,7 +240,7 @@ export function CameraRig({
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      enableDamping
+      enableDamping={!reducedMotion}
       dampingFactor={0.075}
       minZoom={minZoom}
       maxZoom={maxZoom}

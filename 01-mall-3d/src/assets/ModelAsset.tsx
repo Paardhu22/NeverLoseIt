@@ -1,7 +1,10 @@
-import { Component, Suspense, useMemo, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { ASSET_CATALOG, type AssetId } from './catalog';
+
+// Cache measured local bounding-box pivot offsets once per unique GLB asset ID
+const assetPivotOffsetCache = new Map<AssetId, [number, number, number]>();
 
 export type ModelAssetProps = {
   id: AssetId;
@@ -38,9 +41,10 @@ function LoadedGlb({
   const meta = ASSET_CATALOG[id];
   const gltf = useGLTF(meta.url);
 
-  const { scene, offset } = useMemo(() => {
+  const { scene, offset, clonedMaterials } = useMemo(() => {
     const cloned = gltf.scene.clone(true);
     const tintColor = tint ? new THREE.Color(tint) : null;
+    const allocatedMaterials: THREE.Material[] = [];
 
     cloned.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -52,6 +56,7 @@ function LoadedGlb({
             if ('color' in c && c.color instanceof THREE.Color) {
               c.color.lerp(tintColor, 0.28);
             }
+            allocatedMaterials.push(c);
             return c;
           };
           obj.material = Array.isArray(obj.material)
@@ -61,17 +66,31 @@ function LoadedGlb({
       }
     });
 
-    // Auto-center X/Z pivot and ground min.y flush to y = 0 so rotations and placements
-    // never drift or clip even when source GLBs have corner pivots.
-    const box = new THREE.Box3().setFromObject(cloned);
-    const cx = Number.isFinite(box.min.x) ? (box.min.x + box.max.x) / 2 : 0;
-    const minY = Number.isFinite(box.min.y) ? box.min.y : 0;
-    const cz = Number.isFinite(box.min.z) ? (box.min.z + box.max.z) / 2 : 0;
+    // Auto-center X/Z pivot and ground min.y flush to y = 0; compute once per AssetId.
+    let cachedOffset = assetPivotOffsetCache.get(id);
+    if (!cachedOffset) {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const cx = Number.isFinite(box.min.x) ? (box.min.x + box.max.x) / 2 : 0;
+      const minY = Number.isFinite(box.min.y) ? box.min.y : 0;
+      const cz = Number.isFinite(box.min.z) ? (box.min.z + box.max.z) / 2 : 0;
+      cachedOffset = [-cx, -minY, -cz];
+      assetPivotOffsetCache.set(id, cachedOffset);
+    }
+
     return {
       scene: cloned,
-      offset: [-cx, -minY, -cz] as [number, number, number],
+      offset: cachedOffset,
+      clonedMaterials: allocatedMaterials,
     };
-  }, [gltf.scene, tint, castShadow, receiveShadow]);
+  }, [id, gltf.scene, tint, castShadow, receiveShadow]);
+
+  useEffect(() => {
+    return () => {
+      for (const mat of clonedMaterials) {
+        mat.dispose();
+      }
+    };
+  }, [clonedMaterials]);
 
   const finalScale = meta.defaultScale * scale;
 

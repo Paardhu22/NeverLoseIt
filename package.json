@@ -2,12 +2,24 @@
   "name": "never-lose-it",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["01-mall-3d", "02-recovery-logic", "03-web-app"],
+  "workspaces": [
+    "01-mall-3d",
+    "02-recovery-logic",
+    "03-web-app"
+  ],
   "scripts": {
     "dev": "npm run dev -w @never-lose-it/web-app",
     "build": "npm run build -w @never-lose-it/web-app",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:demo": "npm run dev -w 03-web-app -- --mode demo --host 127.0.0.1",
+    "build:demo": "npm run build -w 03-web-app -- --mode demo --outDir dist-demo"
   },
-  "engines": {"node": ">=20.19.0"},
-  "devDependencies": {"typescript": "~5.8.3", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0"}
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.8.3",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
 }

@@ -143,7 +143,7 @@ export const ASSET_LICENSES = [
   },
   {
     pack: 'Kenney Mini Market',
-    url: 'https://kenney.nl/assets/mini-market',
+    url: 'https://kenney.nl/assets/mini-shop',
     license: 'CC0 1.0 Universal',
     file: '01-mall-3d/src/assets/licenses/KENNEY_MINI_MARKET_CC0.txt',
   },

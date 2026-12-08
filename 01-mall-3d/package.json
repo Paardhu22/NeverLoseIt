@@ -1,7 +1,30 @@
 {
-  "name": "@never-lose-it/mall-3d", "version": "0.1.0", "private": true, "type": "module",
-  "exports": "./src/index.tsx",
-  "scripts": {"typecheck":"tsc -p tsconfig.json"},
-  "dependencies": {"@never-lose-it/recovery-logic":"0.1.0", "@react-three/fiber":"^9.1.0", "@react-three/drei":"^10.0.0", "three":"^0.176.0", "react":"^19.0.0", "react-dom":"^19.0.0"},
-  "devDependencies": {"@types/three":"^0.176.0"}
+  "name": "@never-lose-it/mall-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./map": "./src/MallMap.tsx",
+    "./layout": "./src/lexusMall.ts",
+    "./cinema": "./src/cinema/CinemaMap.tsx",
+    "./cinema/layout": "./src/cinema/layout.ts",
+    "./food-court": "./src/interiors/food-court/FoodCourtMap.tsx",
+    "./food-court/layout": "./src/interiors/food-court/layout.ts",
+    "./builder": "./src/builder/MallLayoutBuilder.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@never-lose-it/recovery-logic": "0.1.0",
+    "@react-three/fiber": "^9.1.0",
+    "@react-three/drei": "^10.0.0",
+    "three": "^0.176.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.176.0"
+  }
 }

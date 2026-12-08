@@ -1,8 +1,18 @@
 node_modules/
 dist/
+dist-demo/
 .vite/
 .env
 .env.*
 !.env.example
 *.tsbuildinfo
 .DS_Store
+
+# Firebase / Google Cloud: local state and credentials must never be committed
+.firebase/
+firebase-debug*.log
+firestore-debug*.log
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json
+application_default_credentials.json

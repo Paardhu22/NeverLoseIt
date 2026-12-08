@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { MapHtml } from './MapHtml';
 import * as THREE from 'three';
 import type { Checkpoint } from '@never-lose-it/recovery-logic';
 import { ModelAsset } from '../assets';
@@ -220,7 +220,7 @@ export function CheckpointMarker({
       </group>
 
       {/* Clean frosted-white floating label badge */}
-      <Html position={[0, 3.9, 0]} center style={{ pointerEvents: 'none' }}>
+      <MapHtml position={[0, 3.9, 0]} center style={{ pointerEvents: 'none' }}>
         <div
           style={{
             background:
@@ -287,7 +287,7 @@ export function CheckpointMarker({
             </span>
           )}
         </div>
-      </Html>
+      </MapHtml>
     </group>
   );
 }

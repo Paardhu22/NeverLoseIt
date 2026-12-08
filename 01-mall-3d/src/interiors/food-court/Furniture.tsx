@@ -26,8 +26,9 @@ function FittedCatalogModel({asset,size}:{asset:FoodCourtAsset;size:[number,numb
   const {scene}=useGLTF(meta.url);
   const fit=useMemo(()=>{
     const extent=new Box3().setFromObject(scene).getSize(new Vector3());
-    return Math.min(size[0]/Math.max(extent.x,.001),size[1]/Math.max(extent.y,.001),size[2]/Math.max(extent.z,.001))/meta.defaultScale;
-  },[scene,meta.defaultScale,...size]);
+    const cos=Math.abs(Math.cos(asset.rotationY ?? 0)),sin=Math.abs(Math.sin(asset.rotationY ?? 0));
+    return Math.min(size[0]/Math.max(extent.x*cos+extent.z*sin,.001),size[1]/Math.max(extent.y,.001),size[2]/Math.max(extent.z*cos+extent.x*sin,.001))/meta.defaultScale;
+  },[scene,meta.defaultScale,asset.rotationY,...size]);
   return <ModelAsset id={asset.catalogId!} scale={fit*(asset.scale ?? 1)} rotationY={asset.rotationY}/>;
 }
 export function Furniture({asset,size,fallback}:{asset?:FoodCourtAsset;size:[number,number,number];fallback:ReactNode}) {

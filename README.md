@@ -10,8 +10,8 @@ Software only. No beacons, no cameras, no tracking, no extra hardware.
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
 ![Three.js](https://img.shields.io/badge/Three.js-r176-000000?logo=threedotjs&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google%20Gemini-AI%20agents-8e75b2?logo=googlegemini&logoColor=white)
-![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020.19-5fa04e?logo=nodedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/recovery%20engine%20tests-97%20passing-2ea44f)
+![Node](https://img.shields.io/badge/Node-%E2%89%A5%2022.18-5fa04e?logo=nodedotjs&logoColor=white)
+![Tests](https://img.shields.io/badge/recovery%20engine%20tests-117%20passing%20with%20emulators-2ea44f)
 
 <img src="docs/screenshots/explore-floor3.png" alt="Never Lose It: the interactive 3D map of Lexus Mall, Floor 3" width="100%">
 
@@ -191,7 +191,7 @@ flowchart TB
 Key properties:
 
 - **Offline demo path.** Without a Gemini key (or with `AI_MODE=mock`) everything still works with deterministic stand-ins, and every result is labelled.
-- **No secrets in the browser.** The Gemini key lives only in the server's `.env`; the Vite proxy forwards `/api` and can attach a staff token server-side.
+- **No secrets in the browser.** Gemini and Firebase Admin credentials stay on the server. The browser sends a Firebase ID token, and the API resolves the user's role.
 - **Stable IDs.** Store, checkpoint and connector IDs are the same across floorplans, inventory and routing (48 stores, 11 checkpoints, 24 connectors in the demo mall).
 
 ### Routing across floors
@@ -232,7 +232,8 @@ sequenceDiagram
     participant G as Gemini
 
     V->>W: Submit lost report (+ optional photo)
-    W->>S: GET /api/runs/{runId}/events (SSE open)
+    W->>S: POST /api/runs (request a stream ticket)
+    W->>S: GET /api/runs/{runId}/events (short-lived ticket)
     W->>S: POST /api/lost-reports (x-run-id)
     S->>C: Run recovery
     C->>A: Analyse photo
@@ -264,7 +265,7 @@ Every event and result carries `source: gemini | mock | rules`, and the overall 
 
 ### Ownership verification and handoff
 
-A found item has public fields (category, public description, checkpoint) and **private** fields (distinguishing details, expected answers, the uploaded photo) that live only in server memory.
+A found item has public fields (category, public description, checkpoint) and **private** fields (distinguishing details, expected answers, the uploaded photo) that the server protects. Expected answers can persist in Firestore. Uploaded photos use an expiring server-side vault.
 
 ```mermaid
 stateDiagram-v2
@@ -374,72 +375,67 @@ Highlights of the Floor 2 module (`01-mall-3d/src/interiors/floor-2/`):
 
 ## Getting started
 
-**Requirements:** Node 20.19 or newer (Node 22.18+ is needed to run the recovery engine's TypeScript tests). A Gemini API key is optional.
+Use Node 22.18 or newer and npm. Run commands from the directory containing the root package-lock.json.
 
 ```sh
-git clone git@github.com:Paardhu22/NeverLoseIt.git
-cd NeverLoseIt
-npm install
+npm ci
+npm run dev:demo
 ```
 
-Run the recovery server and the web app in two terminals:
+Open the loopback URL printed by Vite. The explicit demo mode works offline with synthetic inventory and tab-local reports. For server-backed demo reports, start the recovery API in a second terminal.
 
 ```sh
-# Terminal 1: recovery server on http://127.0.0.1:8787
-cp 02-recovery-logic/.env.example 02-recovery-logic/.env      # optional: add GEMINI_API_KEY
-npm run serve -w @never-lose-it/recovery-logic
+AUTH_MODE=demo PERSISTENCE=memory HOST=127.0.0.1 AI_MODE=mock npm run serve -w 02-recovery-logic
+```
 
-# Terminal 2: web app on http://localhost:5173 (proxies /api to the server)
+## Signed-in application
+
+Choose **Explore without signing in** to try the mall and synthetic recovery flow. For saved reports and staff workflows, copy [the web environment template](03-web-app/.env.example) to 03-web-app/.env.local and supply the **public Firebase web app** configuration. Enable Email/Password sign-in and provision customer and staff accounts. Staff authorization belongs on the server. Use an authorized domain or localhost. The Vite proxy forwards local requests to RECOVERY_API_ORIGIN. For split-origin hosting, configure the HTTPS VITE_API_BASE_URL at build time and allow the frontend origin in the backend CORS settings.
+
+```sh
 npm run dev
 ```
 
-Open <http://localhost:5173>. Try **Lost near Rare Rabbit?** for the cross-floor route, then **Report** to run the agents.
+The default entry restores the Firebase session or displays sign-in. Missing configuration displays a setup message. After configuring the [backend environment](02-recovery-logic/.env.example), start the signed-in API in a second terminal.
 
-> The web app works without the server too: it falls back to an explicitly labelled offline demo (map, layout editor, routing and local synthetic flows) and never pretends an offline submission reached a backend.
+```sh
+AUTH_MODE=firebase PERSISTENCE=firestore SEED_DEMO_DATA=false npm run serve -w 02-recovery-logic
+```
 
-### Configuration (`02-recovery-logic/.env`)
+This command uses the Firebase project and Admin credentials from the backend environment. To align a fresh backend with the approved Lexus layout, sign in as staff, open Studio, and choose **Publish current tab layout to recovery service**. [Firebase setup](docs/firebase-setup.md) Keep Admin credentials and Gemini keys on the backend. Serve production traffic over HTTPS.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `GEMINI_API_KEY` | empty | Enables live Gemini calls. Never commit it and never use a `VITE_` prefix |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | Model ID. Change it if your key cannot use the default |
-| `AI_MODE` | auto | Set to `mock` to force the offline stand-ins |
-| `PORT` / `HOST` | `8787` / `127.0.0.1` | Server bind address |
-| `CORS_ORIGINS` | `http://localhost:5173,...` | Allowed browser origins |
-| `STAFF_TOKEN` | empty | When set, staff endpoints require `Authorization: Bearer <token>` |
-| `STAFF_IDS` | `staff-demo,staff-2` | Staff allow-list for the demo |
+## Verification
 
-`GET /api/health` reports `ai.mode` (`live` or `mock`), and `POST /api/ai/ping` makes one real test call to Gemini.
+```sh
+npm run typecheck
+npm test --workspaces --if-present
+npm run build
+npm run build:demo
+npx playwright install chromium
+npm run test:browser -w 03-web-app
+npm run test:recovery-browser -w 03-web-app
+```
 
-### Scripts
-
-| Command | What it does |
-|---|---|
-| `npm run dev` | Start the web app (Vite) |
-| `npm run build` | Typecheck and build the web app |
-| `npm run typecheck` | Typecheck every workspace |
-| `npm run serve -w @never-lose-it/recovery-logic` | Start the recovery server |
-| `npm test -w @never-lose-it/recovery-logic` | Run the recovery engine tests (97) |
-| `npm test -w @never-lose-it/web-app` | Run the web app integration test |
+The two browser suites use the demo assets under 03-web-app/dist-demo. The default production build writes 03-web-app/dist. The first intercepts requests for offline navigation. The second starts an isolated memory-backed server and uses synthetic uploads. To test Firebase sign-in locally, start an Auth emulator for project demo-nli-web-test, then run `npm run test:auth-browser -w 03-web-app` with AUTH_TEST_PORT set to its port. Set FIRESTORE_TEST_PORT to the local Firestore emulator port to test persistence across restart. [Verification record](docs/evaluation/verification-results.md)
 
 ---
 
 ## HTTP API
 
-All responses are `{ ok: true, value }` or `{ ok: false, error: { code, message, field? } }`. Uploads are multipart (`image`, JPEG/PNG/WebP/GIF, up to 10 MB, checked by file signature).
+All responses are `{ ok: true, value }` or `{ ok: false, error: { code, message, field? } }`. Uploads are multipart (`image`, JPEG/PNG/WebP/GIF, up to 6 MiB per image by default, checked by file signature).
 
 | Method and path | Purpose |
 |---|---|
 | `GET /api/health` | Service, AI mode and model, staff auth mode |
-| `PUT /api/mall` | Load a mall layout (validated; `422` on errors) |
+| `GET /api/mall`, `PUT /api/mall` | Read the published mall when signed in. Staff can publish a validated replacement. |
 | `GET /api/inventory/summary` | Per-checkpoint counts by category |
 | `GET /api/checkpoints/:id/items` | Browse a checkpoint's found items (`category`, `q`, `sort`, `limit`, `offset`) |
 | `POST /api/route`, `/api/route/options`, `/api/nearest` | Routing, route alternatives, nearest checkpoints |
 | `POST /api/analyze-image` | Visual agent preview for a photo |
 | `POST /api/lost-reports` | Run the coordinator for a lost report |
-| `POST /api/found-items` | File a found item (staff or finder) |
+| `POST /api/found-items` | File a found item (staff only) |
 | `POST /api/claims`, `/api/claims/:id/answers`, `GET /api/claims/:id` | Start a claim, submit answers, read status |
-| `GET /api/runs/:runId/events` | Server-sent events for a run (replays past events) |
+| `GET /api/runs/:runId/events` | Ticketed server-sent events for a run (replays past events) |
 | `GET/POST /api/staff/...` | Claims for review, decisions, handoff, tasks, private photos (staff only) |
 
 Full request and response shapes, the SSE protocol and the staff endpoints are documented in [`02-recovery-logic/README.md`](02-recovery-logic/README.md). Frontend wiring notes are in [`03-web-app/INTEGRATION.md`](03-web-app/INTEGRATION.md).
@@ -461,7 +457,7 @@ Full request and response shapes, the SSE protocol and the staff endpoints are d
 ├── 02-recovery-logic/     Pure-TypeScript engine + Node server
 │   ├── src/               routing, inventory, matching, reporting, verification, service
 │   ├── server/            HTTP API, SSE, Gemini client, the four agents
-│   └── test/              97 tests (routing, polygons, agents, HTTP API, staff flow)
+│   └── test/              Routing, agents, HTTP API, Auth and Firestore tests
 ├── 03-web-app/            Vite + React app: screens, reporting, staff desk, live integration
 ├── integration/           Shared mall fixtures and generator
 └── docs/screenshots/      Images used in this README
@@ -473,8 +469,8 @@ The project was built by three parallel workstreams, one per folder. Each folder
 
 ## Privacy, safety and honesty
 
-- **Photos are private.** Uploaded photos are never served publicly (a photo can reveal the very details used as verification questions). Only staff can fetch them, and `FoundItem.imageUrl` is not set.
-- **Private details stay on the server.** Distinguishing details and expected answers exist only in server memory and are absent from events and every non-staff response (this is asserted in the tests).
+- **Photos are private.** Uploaded photos are never served publicly (a photo can reveal the very details used as verification questions). Staff can access photos. The original uploader can access their own lost-item photo.
+- **Private details stay on the server.** Distinguishing details and expected answers use server-only records. Public inventory and agent events omit expected answers.
 - **Sensitive text is stripped.** Emails, phone numbers and serial numbers are removed from public descriptions; a generated question that contains its own answer is replaced by a safe template.
 - **Clear labelling.** Every AI result says whether it came from Gemini, rules or a mock; the UI shows "Demo AI (mock)" whenever a stand-in was used.
 - **Human in the loop.** A match is a suggestion. Collection needs private verification, staff review and an ID check.
@@ -483,19 +479,9 @@ The project was built by three parallel workstreams, one per folder. Each folder
 
 ## Verification status and known limits
 
-What has been checked:
+The [evaluation index](EVALUATION.md) maps the seven criteria to code and measured evidence. The [verification record](docs/evaluation/verification-results.md) covers workspace typechecks, production builds, the local synthetic recovery flow, Firebase emulator persistence across restart, and the browser and accessibility checks. The landing SVG map returned zero axe violations in the tested state.
 
-- Typecheck passes for all three workspaces; the recovery engine has **97 passing tests** (routing, polygon geometry, agents with a fake Gemini client, multipart upload, SSE, fallback behaviour, staff flow).
-- `POST /api/ai/ping` reaches Gemini live with the default model, and the screenshots above were captured from the running app against the local server.
-- The Floor 2 layout validator and a route-conflict check (722 sampled route segments) pass.
-
-What to keep in mind:
-
-- **Demo-grade server.** State is in memory (a restart resets it), and staff authentication is a shared token plus an allow-list, not production auth or storage.
-- **AI fallback is normal.** Individual Gemini calls can fail or time out; the agent then returns its labelled mock output. The match-results screenshot shows exactly this.
-- **Concourse props and routes.** Floor 2 desks and lounge seating are guaranteed clear of routes from lifts, checkpoints and store entrances (the sampled origins). The router itself does not know about decorative props, so a route from an arbitrary start point could pass close to one.
-- **Fictional mall.** Lexus Mall is a generated layout, not a surveyed real mall.
-- **Browser coverage.** The screenshots come from a software-rendered headless Chrome; other browsers and GPUs have not been systematically tested.
+Lexus Mall is a fictional layout. Verify uploaded data and role assignment in a controlled environment. Gemini can fall back to labelled mock results if a model request fails. The release handoff records current cloud infrastructure and deployment status. [Known limits](docs/evaluation/remaining-issues.md) · [Firebase setup](docs/firebase-setup.md)
 
 ## Credits and licences
 

@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Checkpoint, Mall, MallRoute, Point } from '@never-lose-it/recovery-logic';
-import { ASSET_CATALOG, preloadMallAssets } from '../assets';
+import { ASSET_CATALOG } from '../assets';
 import {
   clamp,
   distance2D,
   getFloorBoundary,
+  getPolygonVisualCenter,
+  getStoreBounds,
+  getStorePolygon,
   isPointInsideStore,
   type PolygonFloor,
 } from '../geometry';
@@ -25,12 +28,14 @@ export type MallSceneProps = {
   mall: Mall;
   floor: PolygonFloor;
   selectedStoreId?: string;
+  raiseStoreFocus?: boolean;
   selectedCheckpointId?: string;
   selectedConnectorId?: string;
   highlightedCheckpointIds?: string[];
   route?: MallRoute;
   routePlaying: boolean;
   routeProgress?: number;
+  reducedMotion?: boolean;
   showConnectors: boolean;
   showGrid: boolean;
   viewMode: CameraViewMode;
@@ -149,12 +154,14 @@ export function MallScene({
   mall,
   floor,
   selectedStoreId,
+  raiseStoreFocus,
   selectedCheckpointId,
   selectedConnectorId,
   highlightedCheckpointIds,
   route,
   routePlaying,
   routeProgress,
+  reducedMotion = false,
   showConnectors,
   showGrid,
   viewMode,
@@ -170,9 +177,6 @@ export function MallScene({
   const [hoveredConnectorId, setHoveredConnectorId] = useState<string | null>(null);
   const [detailLevel, setDetailLevel] = useState<DetailLevel>('overview');
 
-  useEffect(() => {
-    preloadMallAssets();
-  }, []);
 
   const floorGroupRef = useRef<THREE.Group>(null);
   const ghostStackRefs = useRef<Array<THREE.Group | null>>([]);
@@ -184,14 +188,19 @@ export function MallScene({
   useEffect(() => {
     const deltaLevel = floor.level - prevLevelRef.current;
     if (deltaLevel !== 0) {
-      transitionOffsetRef.current = deltaLevel > 0 ? -5.0 : 5.0;
-      explodeAlphaRef.current = 1.0;
+      if (!reducedMotion) {
+        transitionOffsetRef.current = deltaLevel > 0 ? -5.0 : 5.0;
+        explodeAlphaRef.current = 1.0;
+      } else {
+        transitionOffsetRef.current = 0;
+        explodeAlphaRef.current = 0;
+      }
       prevLevelRef.current = floor.level;
     }
     setHoveredStoreId(null);
     setHoveredCheckpointId(null);
     setHoveredConnectorId(null);
-  }, [floor.id, floor.level]);
+  }, [floor.id, floor.level, reducedMotion]);
 
   // Brief exploded-floor architectural stack animation when switching levels
   const otherFloors = useMemo(
@@ -302,15 +311,15 @@ export function MallScene({
     return set;
   }, [route, activeRouteSegments, floor.connectors]);
 
+  const activeStore = floor.stores.find(store => store.id === selectedStoreId);
+  const activeStoreBounds = activeStore ? getStoreBounds(activeStore) : undefined;
+
   const focusPoint = useMemo<Point | null>(() => {
     if (selectedCheckpointId) {
       const cp = floor.checkpoints.find((c) => c.id === selectedCheckpointId);
       if (cp) return cp.position;
     }
-    if (selectedStoreId) {
-      const store = floor.stores.find((s) => s.id === selectedStoreId);
-      if (store) return store.center;
-    }
+    if (activeStore) return getPolygonVisualCenter(getStorePolygon(activeStore)).point;
     if (selectedConnectorId) {
       const conn = floor.connectors.find((c) => c.id === selectedConnectorId);
       if (conn) return conn.position;
@@ -318,10 +327,9 @@ export function MallScene({
     return null;
   }, [
     floor.checkpoints,
-    floor.stores,
+    activeStore,
     floor.connectors,
     selectedCheckpointId,
-    selectedStoreId,
     selectedConnectorId,
   ]);
 
@@ -373,7 +381,13 @@ export function MallScene({
         floorDepth={floor.depth}
         viewMode={viewMode}
         focusPoint={focusPoint}
+        raiseStoreFocus={raiseStoreFocus}
+        selectedStoreSize={activeStoreBounds ? {
+          width:activeStoreBounds.maxX-activeStoreBounds.minX,
+          depth:activeStoreBounds.maxZ-activeStoreBounds.minZ,
+        } : undefined}
         hasSelectedStore={hasSelectedStoreOnFloor}
+        reducedMotion={reducedMotion}
         resetCounter={resetCounter}
         zoomStep={zoomStep}
         onDetailLevelChange={setDetailLevel}
@@ -541,6 +555,7 @@ export function MallScene({
                 isSelected={selectedConnectorId === connector.id}
                 isHovered={hoveredConnectorId === connector.id}
                 isRouteActive={routeActiveConnectorIds.has(connector.id)}
+                reducedMotion={reducedMotion}
                 targetFloorLabels={targetLabels}
                 onSelect={onConnectorSelect}
                 onHoverChange={setHoveredConnectorId}
@@ -565,6 +580,7 @@ export function MallScene({
                 nextFloorLabel={nextFloorLabel}
                 onFloorRequest={onFloorRequest}
                 playing={routePlaying}
+                reducedMotion={reducedMotion}
                 externalProgress={routeProgress}
               />
             );

@@ -2,9 +2,9 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {AgentEvent, CoordinatorResult, FoundItem, Mall} from '@never-lose-it/recovery-logic';
 import {ApiError, api, checkpointInventory, mergeEvents, submitWithEvents, type Health} from './api';
 
-export function useRecoveryBackend(mall:Mall) {
+export function useRecoveryBackend(mall:Mall, authenticated=false, enabled=true) {
   const [health,setHealth]=useState<Health>();
-  const [state,setState]=useState<'connecting'|'connected'|'offline'>('connecting');
+  const [state,setState]=useState<'connecting'|'connected'|'offline'>(enabled ? 'connecting' : 'offline');
   const [items,setItems]=useState<FoundItem[]>([]);
   const [events,setEvents]=useState<AgentEvent[]>([]);
   const [history,setHistory]=useState<CoordinatorResult[]>([]);
@@ -19,18 +19,21 @@ export function useRecoveryBackend(mall:Mall) {
     if (!signal?.aborted) setItems([...new Map(pages.flat().map(item => [item.id,item])).values()]);
   },[mall]);
   useEffect(() => {
+    if (!enabled) return;
     const controller=new AbortController();
     generation.current+=1; ready.current=false; setState('connecting'); setError(''); setItems([]);
     (async() => {
       try {
         const status=await api<Health>('/health',{signal:controller.signal});
-        await api('/mall',{method:'PUT',body:JSON.stringify(mall),signal:controller.signal});
+        if (authenticated && status.staffAuth !== 'firebase') throw new Error('The backend must enable Firebase authorization before accepting signed-in reports.');
+        if (!authenticated && status.staffAuth !== 'open-demo') throw new Error('Demo mode requires a local demo backend.');
+
         await loadInventory(controller.signal);
         if (!controller.signal.aborted) {setHealth(status);setState('connected');ready.current=true;}
       } catch(error) {if (!controller.signal.aborted) {setHealth(undefined);setState('offline');setError((error as Error).message);}}
     })();
     return () => {controller.abort();ready.current=false;};
-  },[mall,loadInventory,revision]);
+  },[mall,loadInventory,revision,authenticated,enabled]);
   const refresh=useCallback(async() => {
     try {await loadInventory();} catch(error) {setError((error as Error).message);if(error instanceof ApiError && error.code === 'connection-failed') {ready.current=false;setState('offline');}}
   },[loadInventory]);
@@ -48,12 +51,4 @@ export function useRecoveryBackend(mall:Mall) {
     finally {submitting.current=false;setBusy(false);}
   };
   return {health,state,items,events,history,busy,error,submit,refresh,reconnect:() => setRevision(value=>value+1)};
-}
-export function visitorReference():string {
-  if (typeof sessionStorage === 'undefined') return 'visitor-server-render';
-  try {
-    let id=sessionStorage.getItem('nli-visitor');
-    if (!id) {id=`visitor-${crypto.randomUUID()}`;sessionStorage.setItem('nli-visitor',id);}
-    return id;
-  } catch {return `visitor-${crypto.randomUUID()}`;}
 }

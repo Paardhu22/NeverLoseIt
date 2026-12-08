@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {MallMap,type MallMapProps} from '@never-lose-it/mall-3d';
+import {MallMap,type MallMapProps} from '@never-lose-it/mall-3d/map';
 
 /** Drive the existing renderer's public progress prop, so pause and floor transitions agree. */
 export function RouteMap({playing,step,replay,onSegmentEnd,...props}:MallMapProps & {playing:boolean;step:number;replay:number;onSegmentEnd:()=>void}) {

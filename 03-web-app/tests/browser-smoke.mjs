@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 // Uses a local Playwright installation. Serving through interception avoids a network/server dependency.
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const workspace = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const dist = resolve(workspace, 'dist');
+const dist = resolve(workspace, 'dist-demo');
 const browser = await chromium.launch({headless:true, args:['--no-sandbox','--disable-dev-shm-usage'], ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {})});
 try {
   const page = await browser.newPage({viewport:{width:1440,height:1100}});
@@ -19,14 +19,18 @@ try {
       return kind.startsWith('webgl') ? null : original.call(this, kind, ...args);
     };
   });
-  await page.route('http://neverloseit.test/**', async route => {
+  await page.route('https://neverloseit.test/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
     const file = resolve(dist, pathname === '/' ? 'index.html' : pathname.slice(1));
     if (!file.startsWith(dist + '/')) return route.abort();
     try {await route.fulfill({body:await readFile(file),contentType:({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[extname(file)] ?? 'application/octet-stream'});} catch {await route.abort();}
   });
-  await page.goto('http://neverloseit.test/');
+  await page.goto('https://neverloseit.test/');
   await page.getByRole('main',{name:'Mall navigation'}).waitFor();
+  await page.addScriptTag({path:fileURLToPath(import.meta.resolve('axe-core/axe.min.js'))});
+  const violations=await page.evaluate(async()=> (await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations.map(v=>({id:v.id,nodes:v.nodes.length})));
+  console.log('Landing map axe findings',violations);
+  assert.deepEqual(violations,[]);
   await page.getByRole('navigation',{name:'Explore navigation'}).getByRole('button',{name:'Recover',exact:true}).click();
   await page.getByRole('heading',{name:'Explore & recover'}).waitFor();
   const mapRatio = await page.evaluate(() => document.querySelector('.map-space').getBoundingClientRect().width / innerWidth);
@@ -35,7 +39,7 @@ try {
   assert.equal(await floorRail.getByRole('button',{name:'Floor 3',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByLabel('Search stores across all floors').fill('Rare');
   await page.locator('.search-results').getByRole('button',{name:/Rare Rabbit/}).click();
-  await page.getByRole('button',{name:'Try the demo'}).click();
+  await page.getByRole('button',{name:/Try the Rare Rabbit story/}).click();
   await page.getByRole('heading',{name:'Your route',exact:true}).waitFor();
   await page.waitForFunction(() => document.querySelector('.floor-rail button[aria-label="Floor 2"]')?.getAttribute('aria-pressed') === 'true', undefined, {timeout:12000});
   await page.getByRole('button',{name:'Browse checkpoint items'}).click();
@@ -49,8 +53,8 @@ try {
   await page.getByRole('heading',{name:'No items here yet'}).waitFor();
   await page.getByRole('button',{name:'All items',exact:true}).click();
   await page.getByRole('button',{name:'Get directions'}).click();
-  await page.getByRole('button',{name:'Pause floor transitions'}).click();
-  await page.getByRole('button',{name:'Play floor transitions'}).click();
+  await page.getByRole('button',{name:'Pause route'}).click();
+  await page.getByRole('button',{name:/Continue route|Replay route/}).click();
   await page.waitForFunction(() => document.querySelector('.floor-rail button[aria-label="Floor 2"]')?.getAttribute('aria-pressed') === 'true', undefined, {timeout:12000});
   assert.equal(await floorRail.getByRole('button',{name:'Floor 2',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Browse checkpoint items'}).click();
@@ -64,11 +68,11 @@ try {
   assert.equal(await page.getByLabel('Store (optional)').inputValue(),'rare-rabbit');
   await page.getByLabel('Describe your item').fill('Brown shoulder bag with a long strap');
   await page.getByRole('button',{name:'Save demo report'}).click();
-  await page.getByRole('heading',{name:'Your demo reports'}).waitFor();
+  await page.getByRole('heading',{name:'Your reports'}).waitFor();
   await page.getByRole('button',{name:'Brown handbag'}).click();
   await page.getByRole('heading',{name:'Brown handbag'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Bags',exact:true}).getAttribute('aria-pressed'),'true');
-  await page.screenshot({path:resolve(workspace,'tests/desktop.png'),fullPage:true});
+  if(process.env.SAVE_SCREENSHOTS) await page.screenshot({path:resolve(workspace,'tests/desktop.png'),fullPage:true});
   for (const width of [320,390,768]) {
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),`Horizontal overflow at ${width}px`);
@@ -81,13 +85,54 @@ try {
   const handle = page.getByRole('button',{name:'Expand or collapse recovery panel'});
   await handle.click();
   await page.locator('.context-panel[data-snap="full"]').waitFor();
+  await handle.click({trial:true}); // Wait for the height transition before sampling pointer coordinates.
   const box = await handle.boundingBox();
   await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width/2, box.y + 115, {steps:8});
   await page.mouse.up();
   await page.locator('.context-panel[data-snap="peek"]').waitFor();
-  await page.screenshot({path:resolve(workspace,'tests/mobile.png'),fullPage:true});
+  if(process.env.SAVE_SCREENSHOTS) await page.screenshot({path:resolve(workspace,'tests/mobile.png'),fullPage:true});
+  await page.getByRole('navigation',{name:'Explore navigation'}).getByRole('button',{name:'Explore',exact:true}).click();
+  await page.getByLabel('Search stores across all floors').fill('Skyline');
+  await page.locator('.search-results').getByRole('button',{name:/Skyline Food Hall/}).click();
+  const interiorExit=page.getByRole('button',{name:'Back to mall · Return to Floor 4',exact:true});
+  await interiorExit.waitFor();
+  await page.getByRole('button',{name:'Tables & restaurants',exact:true}).click();
+  const table=page.getByRole('region',{name:'Food court accessible directory'}).getByRole('button',{name:'Table T01',exact:true});
+  await table.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading',{name:'Table T01',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Report an item here',exact:true}).click();
+  await page.getByRole('dialog').waitFor();
+  assert.match(await page.getByRole('dialog').innerText(),/Table T01.*Garden dining/);
+  assert.equal(await page.getByLabel('Store (optional)').inputValue(),'f4-dining');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!document.querySelector('.interior-view'));
+  await page.waitForFunction(()=>document.activeElement?.matches('.persistent-mall, .search-area input, .search-results button'));
+  await page.goForward();
+  await page.locator('.food-court-map').waitFor();
+  await page.getByLabel('Switch directly to another mall floor').selectOption('f2');
+  await page.waitForFunction(()=>!document.querySelector('.interior-view'));
+  assert.equal(await floorRail.getByRole('button',{name:'Floor 2',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByLabel('Search stores across all floors').fill('IMAX');
+  await page.locator('.search-results').getByRole('button',{name:/IMAX/}).click();
+  await interiorExit.waitFor();
+  const directory=page.locator('.cinema-accessible-directory');
+  await directory.locator('summary').click();
+  const seat=directory.getByRole('group',{name:/Seats in row/}).getByRole('button').first();
+  const seatLabel=await seat.innerText();
+  await seat.focus();await page.keyboard.press('Enter');
+  await page.getByRole('heading',{name:`Seat ${seatLabel}`,exact:true}).waitFor();
+  await page.getByRole('button',{name:'Report an item here',exact:true}).click();
+  assert.ok((await page.getByRole('dialog').innerText()).includes('Seat '+seatLabel));
+  assert.equal(await page.getByLabel('Store (optional)').inputValue(),'f4-imax');
+  await page.keyboard.press('Escape');
+  assert.ok(await interiorExit.isVisible());
+  await page.getByLabel('Switch directly to another mall floor').selectOption('f4');
+  await page.waitForFunction(()=>!document.querySelector('.interior-view'));
+  if(process.env.SAVE_SCREENSHOTS) await page.screenshot({path:resolve(workspace,'tests/mobile-interior-exit.png'),fullPage:true});
   assert.deepEqual(errors,[]);
-  console.log('PASS: search, cross-floor state/playback, category filtering and empty state, recovery simulation, report origin/candidates, responsive overflow, dialogs; no runtime errors.');
+  console.log('PASS: search, cross-floor state/playback, category filtering and empty state, recovery simulation, report origin/candidates, responsive overflow, dialogs, food court reporting, cinema keyboard seats, Escape, browser forward and direct floor exits; no runtime errors.');
 } finally {await browser.close();}

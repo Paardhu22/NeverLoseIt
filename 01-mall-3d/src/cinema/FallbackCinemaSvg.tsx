@@ -31,7 +31,7 @@ export function FallbackCinemaSvg({
 
   return (
     <svg
-      role="img"
+      role="group"
       aria-label={`${layout.venueName} interactive seating map`}
       viewBox={`${-halfW - pad} ${-pad} ${layout.hallWidth + pad * 2} ${layout.hallDepth + pad * 2}`}
       style={{
@@ -83,6 +83,7 @@ export function FallbackCinemaSvg({
             key={seat.id}
             role="button"
             tabIndex={0}
+            aria-pressed={isSelected}
             aria-label={`Seat ${seat.label}`}
             x={seat.position.x - 0.38}
             y={seat.position.z - 0.38}
@@ -95,6 +96,12 @@ export function FallbackCinemaSvg({
             strokeWidth={isSelected ? 0.2 : 0.08}
             style={{ cursor: 'pointer' }}
             onClick={() => onSeatSelect(seat)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onSeatSelect(seat);
+              }
+            }}
           />
         );
       })}
@@ -121,9 +128,16 @@ export function FallbackCinemaSvg({
             key={cp.id}
             role="button"
             tabIndex={0}
+            aria-pressed={isActive}
             aria-label={cp.name}
             style={{ cursor: 'pointer' }}
             onClick={() => onCheckpointSelect(cp)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onCheckpointSelect(cp);
+              }
+            }}
           >
             <circle
               cx={cp.position.x}

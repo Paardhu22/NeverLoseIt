@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {Mall, PublicClaimView, RecoveryTask, ReviewPacket} from '@never-lose-it/recovery-logic';
-import {api, post, staffHeaders} from './api';
+import {api, apiFetch, post, staffHeaders} from './api';
 import {Modal} from './workflows';
 
 async function loadDesk(staffId:string) {
@@ -8,15 +8,16 @@ async function loadDesk(staffId:string) {
   const [tasks,reviews]=await Promise.all([api<RecoveryTask[]>('/staff/tasks',{headers}),api<ReviewPacket[]>('/staff/claims',{headers})]);
   // The review endpoint only returns under-review claims. Approved collections are represented by staff tasks.
   const handoffs=tasks.filter(task=>task.kind === 'prepare-handoff' && task.claimId && !['done','cancelled'].includes(task.status));
-  const collections=await Promise.all(handoffs.map(async task=>{
-    const result=await api<{claim:PublicClaimView}>(`/claims/${encodeURIComponent(task.claimId!)}`);
-    return result.claim.status === 'approved' ? {claimId:result.claim.id,itemId:result.claim.itemId,itemTitle:task.title,status:result.claim.status,attempts:0,prompts:[],caution:'Check photo ID in person before handing over.'} as ReviewPacket : undefined;
-  }));
-  return {tasks,claims:[...new Map([...reviews,...collections.filter((value):value is ReviewPacket=>Boolean(value))].map(claim=>[claim.claimId,claim])).values()]};
+  const collections:ReviewPacket[]=handoffs.flatMap(task=>task.claimId && task.itemId ? [{
+    claimId:task.claimId,itemId:task.itemId,itemTitle:task.title,status:'approved' as const,
+    attempts:0,prompts:[],caution:'Check photo ID in person before handing over.',
+  }] : []);
+  return {tasks,claims:[...reviews,...collections]};
+
 }
 
-export function StaffDesk({connected,mall,onChanged}:{connected:boolean;mall?:Mall;onChanged:()=>void}) {
-  const [staffId,setStaffId]=useState('staff-demo');
+export function StaffDesk({connected,mall,onChanged,identity}:{identity?:string;connected:boolean;mall?:Mall;onChanged:()=>void}) {
+  const [staffId,setStaffId]=useState(identity ?? 'staff-demo');
   const [tasks,setTasks]=useState<RecoveryTask[]>([]);
   const [claims,setClaims]=useState<ReviewPacket[]>([]);
   const [idChecked,setIdChecked]=useState<Record<string,boolean>>({});
@@ -46,15 +47,15 @@ export function StaffDesk({connected,mall,onChanged}:{connected:boolean;mall?:Ma
   }
   async function viewPhoto(id:string) {
     await action(async()=>{
-      const response=await fetch(`/api/staff/images/${encodeURIComponent(id)}`,{headers:staffHeaders(staffId),signal:AbortSignal.timeout(15_000)});
+      const response=await apiFetch(`/staff/images/${encodeURIComponent(id)}`,{headers:staffHeaders(staffId)});
       if(!response.ok) throw new Error(response.status === 404 ? 'No uploaded photo on file.' : 'Staff photo access failed.');
       const image=await response.blob();setPhoto(URL.createObjectURL(image));
     },'Private staff photo loaded.');
   }
   const active=tasks.filter(task=>task.status !== 'done' && task.status !== 'cancelled');
-  return <main id="main" className="staff-screen"><div className="staff-heading"><div><h1>Recovery desk</h1><p>Demo staff access · Server state is in memory.</p></div><label>Staff ID<input value={staffId} disabled={busy} onChange={event=>setStaffId(event.target.value)}/></label><button className="secondary-button" disabled={!connected || busy || !staffId.trim()} onClick={()=>action(refresh,'Desk refreshed.')}>Refresh</button></div>
+  return <main id="main" className="staff-screen"><div className="staff-heading"><div><h1>Recovery desk</h1>{!identity && <p>Demo staff access · Server state is in memory.</p>}</div>{!identity && <label>Staff ID<input value={staffId} disabled={busy} onChange={event=>setStaffId(event.target.value)}/></label>}<button className="secondary-button" disabled={!connected || busy || !staffId.trim()} onClick={()=>action(refresh,'Desk refreshed.')}>Refresh</button></div>
     {!connected && <p className="form-error">Connect to the recovery backend to manage tasks and claims.</p>}
-    {error && <p className="form-error" role="alert">{error} Staff tokens, if required, must be configured on the proxy server.</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
     <p role="status" className="staff-message">{loading ? 'Loading recovery desk…' : message}</p>
     <div className="staff-columns"><section><h2>Tasks <span>{active.length} active</span></h2>{!loading && !tasks.length && <p className="modal-description">No tasks loaded. Submit a report or verification to create work.</p>}{(showCompleted ? tasks : active).map(task=><article className="staff-task" key={task.id}><div className="task-heading"><h3>{task.title}</h3><span>{task.status}</span></div><p>{task.kind.replaceAll('-',' ')} · {checkpointName(task.checkpointId)}</p><p>{task.assigneeId ? `Assigned to ${task.assigneeId}` : 'Unassigned'}</p>{task.notes && <p>{task.notes}</p>}
       <div className="action-row">{(task.itemId || task.reportId) && <button className="text-link" disabled={busy || !connected} onClick={()=>viewPhoto(task.itemId ?? task.reportId!)}>View uploaded photo</button>}{task.status !== 'done' && task.status !== 'cancelled' && task.assigneeId !== staffId && <button className="secondary-button" disabled={busy || !connected} onClick={()=>action(()=>post(`/staff/tasks/${encodeURIComponent(task.id)}/assign`,{assigneeId:staffId},staffHeaders(staffId)),'Task assigned.')}>Assign to me</button>}{task.assigneeId === staffId && ['assigned','in-progress'].includes(task.status) && <>{task.status === 'assigned' && <button className="secondary-button" disabled={busy || !connected} onClick={()=>action(()=>post(`/staff/tasks/${encodeURIComponent(task.id)}/status`,{status:'in-progress'},staffHeaders(staffId)),'Task started.')}>Start</button>}<button className="secondary-button" disabled={busy || !connected} onClick={()=>action(()=>post(`/staff/tasks/${encodeURIComponent(task.id)}/status`,{status:'done'},staffHeaders(staffId)),'Task completed.')}>Done</button><button className="text-link" disabled={busy || !connected} onClick={()=>action(()=>post(`/staff/tasks/${encodeURIComponent(task.id)}/status`,{status:'cancelled'},staffHeaders(staffId)),'Task cancelled.')}>Cancel task</button></>}</div>

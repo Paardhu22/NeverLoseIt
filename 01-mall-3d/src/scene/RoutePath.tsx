@@ -1,11 +1,12 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { MapHtml } from './MapHtml';
 import * as THREE from 'three';
 import type { Point, RouteSegment } from '@never-lose-it/recovery-logic';
 import { computePolylineLength, samplePolyline } from '../geometry';
 
 export type RoutePathProps = {
+  reducedMotion?: boolean;
   segment: RouteSegment;
   isFirstSegment: boolean;
   isLastSegment: boolean;
@@ -32,6 +33,7 @@ type SegmentBar = {
  * and a softly pulsing luminous walker beacon.
  */
 export function RoutePath({
+  reducedMotion = false,
   segment,
   isFirstSegment,
   isLastSegment,
@@ -70,12 +72,13 @@ export function RoutePath({
 
   useFrame((state, delta) => {
     if (points.length < 2 || totalLength <= 1e-4) return;
+    const elapsed = reducedMotion ? 0 : state.clock.elapsedTime;
     const dt = Math.min(delta, 0.05);
 
     const cycleDuration = Math.max(totalLength / 9.5, 2.6);
     if (typeof externalProgress === 'number') {
       internalProgressRef.current = THREE.MathUtils.clamp(externalProgress, 0, 1);
-    } else if (playing) {
+    } else if (playing && !reducedMotion) {
       internalProgressRef.current =
         (internalProgressRef.current + dt / cycleDuration) % 1.18;
     }
@@ -88,18 +91,18 @@ export function RoutePath({
     if (navigatorRef.current) {
       navigatorRef.current.position.set(
         navSample.point.x,
-        ROUTE_Y + 0.44 + Math.sin(state.clock.elapsedTime * 4.2) * 0.08,
+        ROUTE_Y + 0.44 + Math.sin(elapsed * 4.2) * 0.08,
         navSample.point.z,
       );
       navigatorRef.current.rotation.y = -navSample.angle + Math.PI / 2;
     }
 
     if (haloRef.current) {
-      const s = 1 + Math.sin(state.clock.elapsedTime * 4.5) * 0.16;
+      const s = 1 + Math.sin(elapsed * 4.5) * 0.16;
       haloRef.current.scale.set(s, s, 1);
     }
 
-    const flowPhase = (state.clock.elapsedTime * (playing ? 0.32 : 0)) % 1;
+    const flowPhase = (elapsed * (playing ? 0.32 : 0)) % 1;
     for (let i = 0; i < PULSE_COUNT; i += 1) {
       const mesh = pulseRefs.current[i];
       if (!mesh) continue;
@@ -237,7 +240,7 @@ export function RoutePath({
           <ringGeometry args={[0.75, 1.25, 24]} />
           <meshBasicMaterial color="#4f46e5" side={THREE.DoubleSide} />
         </mesh>
-        <Html position={[0, 1.9, 0]} center style={{ pointerEvents: 'none' }}>
+        <MapHtml position={[0, 1.9, 0]} center style={{ pointerEvents: 'none' }}>
           <div
             style={{
               background: 'rgba(79, 70, 229, 0.96)',
@@ -254,7 +257,7 @@ export function RoutePath({
           >
             {isFirstSegment ? 'Start' : 'Arrive here'}
           </div>
-        </Html>
+        </MapHtml>
       </group>
 
       {/* End marker (clickable floor transfer callout when not final segment) */}
@@ -264,7 +267,7 @@ export function RoutePath({
             <ringGeometry args={[0.85, 1.38, 24]} />
             <meshBasicMaterial color="#2563eb" side={THREE.DoubleSide} />
           </mesh>
-          <Html
+          <MapHtml
             position={[0, 4.9, 0]}
             center
             style={{ pointerEvents: nextFloorId && onFloorRequest ? 'auto' : 'none' }}
@@ -310,7 +313,7 @@ export function RoutePath({
                 {nextFloorLabel ? `Continue to ${nextFloorLabel}` : 'Next Floor'}
               </div>
             )}
-          </Html>
+          </MapHtml>
         </group>
       )}
     </group>

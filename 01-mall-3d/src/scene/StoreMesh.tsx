@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { MapHtml } from './MapHtml';
 import * as THREE from 'three';
 import {
   distanceToSegment2D,
@@ -287,23 +287,21 @@ export function StoreMesh({
   }, [polygon, entrancePoint]);
 
   useFrame((_, delta) => {
+    const grp = groupRef.current;
+    const solid = solidGroupRef.current;
+    const targetY = isCutaway ? 0 : isSelected ? 0.22 : isHovered ? 0.12 : 0;
+    const targetScaleY = isHovered && !isCutaway ? 1.04 : 1.0;
+
+    const ySettled = !grp || Math.abs(grp.position.y - targetY) < 0.0005;
+    const scaleSettled = !solid || Math.abs(solid.scale.y - targetScaleY) < 0.0005;
+    if (ySettled && scaleSettled) return;
+
     const dt = Math.min(delta, 0.05);
-    if (groupRef.current) {
-      const targetY = isCutaway ? 0 : isSelected ? 0.22 : isHovered ? 0.12 : 0;
-      groupRef.current.position.y = THREE.MathUtils.lerp(
-        groupRef.current.position.y,
-        targetY,
-        1 - Math.exp(-12 * dt),
-      );
+    if (grp && !ySettled) {
+      grp.position.y = THREE.MathUtils.lerp(grp.position.y, targetY, 1 - Math.exp(-12 * dt));
     }
-    // Smooth roof compression transition on solid group for gentle hover/cutaway feel
-    if (solidGroupRef.current) {
-      const targetScaleY = isHovered && !isCutaway ? 1.04 : 1.0;
-      solidGroupRef.current.scale.y = THREE.MathUtils.lerp(
-        solidGroupRef.current.scale.y,
-        targetScaleY,
-        1 - Math.exp(-10 * dt),
-      );
+    if (solid && !scaleSettled) {
+      solid.scale.y = THREE.MathUtils.lerp(solid.scale.y, targetScaleY, 1 - Math.exp(-10 * dt));
     }
   });
 
@@ -560,7 +558,7 @@ export function StoreMesh({
 
       {/* Floating callout on hover or selected cutaway */}
       {(isHovered || isSelected) && (
-        <Html
+        <MapHtml
           position={[
             visualCenter.point.x,
             style.height + (isCutaway ? 1.75 : 1.25),
@@ -598,7 +596,7 @@ export function StoreMesh({
             />
             <span>{store.name}</span>
           </div>
-        </Html>
+        </MapHtml>
       )}
     </group>
   );

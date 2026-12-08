@@ -1,0 +1,9 @@
+# Accessibility
+
+Can people select locations, follow routes and leave interiors with a keyboard, limited motion or a non-3D view?
+
+FallbackFloorSvg exposes a named group, selectable store/checkpoint states and keyboard-operable connectors. CameraRig snaps programmatic transitions for reduced motion, and ConnectorMesh and RoutePath freeze decorative movement. See [01-mall-3d/src/FallbackFloorSvg.tsx](../../01-mall-3d/src/FallbackFloorSvg.tsx), [01-mall-3d/src/scene/CameraRig.tsx](../../01-mall-3d/src/scene/CameraRig.tsx), [01-mall-3d/src/scene/ConnectorMesh.tsx](../../01-mall-3d/src/scene/ConnectorMesh.tsx) and [01-mall-3d/src/scene/RoutePath.tsx](../../01-mall-3d/src/scene/RoutePath.tsx).
+
+isConnectorAccessible filters step-free routes. The cinema directory and SVG food court offer alternatives to canvas picking. Browser smoke includes exit and history checks. See [02-recovery-logic/src/navigation.ts](../../02-recovery-logic/src/navigation.ts), [01-mall-3d/src/cinema/CinemaMap.tsx](../../01-mall-3d/src/cinema/CinemaMap.tsx), [01-mall-3d/src/interiors/food-court/FoodCourtMap.tsx](../../01-mall-3d/src/interiors/food-court/FoodCourtMap.tsx) and [03-web-app/tests/browser-smoke.mjs](../../03-web-app/tests/browser-smoke.mjs).
+
+The Chromium landing-map scan at 1440 × 1100 reported zero axe violations for the selected WCAG A/AA tags after the four floor buttons were changed to visible numerals that match their accessible names. The browser smoke covers mobile panel drag, Escape, browser history, direct floor switching, keyboard cinema selection, seat and table context in reports, and the SVG fallback. This coverage does not establish full WCAG conformance. Screen-reader testing and every modal or WebGL state remain outside the measured scope. [Browser smoke](../../03-web-app/tests/browser-smoke.mjs) · [Verification](verification-results.md)

@@ -1,10 +1,35 @@
-import {useId} from 'react';
+import {useEffect, useId, useState} from 'react';
 import type {FoundItem} from '@never-lose-it/recovery-logic';
 import type {DemoItem} from './demo-inventory';
 
-// Small local product illustrations: no remote images, brand assets or API dependency.
+const defaultPhotoById: Record<string, string> = {
+  'demo-01': '/mock-items/black-smartphone.webp',
+  'demo-02': '/mock-items/brown-leather-handbag.webp',
+};
+
+// Renders local WebP product photos when available, with automatic fallback to crisp inline SVG illustrations.
 export function ItemArt({item}: {item: FoundItem}) {
   const product = item as Partial<DemoItem>;
+  const photoSrc = item.imageUrl || defaultPhotoById[item.id];
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [photoSrc]);
+
+  if (photoSrc && !photoFailed) {
+    const isFramedPhoto = photoSrc.includes('wallet');
+    return (
+      <img
+        className={`product-photo${isFramedPhoto ? ' is-framed' : ''}`}
+        src={photoSrc}
+        alt={item.title}
+        loading="lazy"
+        decoding="async"
+        onError={() => setPhotoFailed(true)}
+      />
+    );
+  }
+
   const kind = product.art ?? (item.category === 'bags' ? 'bag' : item.category === 'phones' ? 'phone' : item.category === 'electronics' ? 'earbuds' : item.category === 'other' ? 'keys' : 'wallet');
   const id = useId().replaceAll(':','');
   const palette = {tan:['#bb8766','#69432f'],sand:['#ded2ba','#a3947f'],lavender:['#c7b3df','#897399'],slate:['#626878','#242732'],pearl:['#faf9f6','#b9bbc7'],blue:['#90aace','#455a81']}[product.tone ?? 'slate'] ?? ['#c7b3df','#897399'];

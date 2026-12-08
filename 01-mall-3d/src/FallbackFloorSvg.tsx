@@ -45,7 +45,7 @@ export function FallbackFloorSvg({
 
   return (
     <svg
-      role="img"
+      role="group"
       aria-label={`Interactive floorplan for ${floor.label}`}
       viewBox={`${-pad} ${-pad} ${floor.width + pad * 2} ${floor.depth + pad * 2}`}
       style={{
@@ -74,6 +74,7 @@ export function FallbackFloorSvg({
             key={store.id}
             role="button"
             tabIndex={0}
+            aria-pressed={isSelected}
             aria-label={`Store ${store.name}`}
             style={{ cursor: 'pointer' }}
             onClick={() => onStoreSelect(store.id)}
@@ -92,6 +93,8 @@ export function FallbackFloorSvg({
             />
             <text
               x={center.x}
+              textLength={store.name.length > 16 ? 18 : undefined}
+              lengthAdjust="spacingAndGlyphs"
               y={center.z}
               fill="#111827"
               fontSize={2.0}
@@ -100,7 +103,7 @@ export function FallbackFloorSvg({
               dominantBaseline="middle"
               style={{ pointerEvents: 'none', userSelect: 'none' }}
             >
-              {store.name.length > 16 ? `${store.name.slice(0, 15)}…` : store.name}
+              {store.name}
             </text>
           </g>
         );
@@ -146,6 +149,16 @@ export function FallbackFloorSvg({
           return (
             <g
               key={conn.id}
+              role={onConnectorSelect ? 'button' : undefined}
+              tabIndex={onConnectorSelect ? 0 : undefined}
+              aria-label={conn.name ?? `${conn.kind} ${conn.id}`}
+              aria-pressed={onConnectorSelect ? isSelected : undefined}
+              onKeyDown={(event) => {
+                if (onConnectorSelect && (event.key === 'Enter' || event.key === ' ')) {
+                  event.preventDefault();
+                  onConnectorSelect(conn.id);
+                }
+              }}
               style={{ cursor: onConnectorSelect ? 'pointer' : 'default' }}
               onClick={() => onConnectorSelect?.(conn.id)}
             >
@@ -191,6 +204,7 @@ export function FallbackFloorSvg({
             key={cp.id}
             role="button"
             tabIndex={0}
+            aria-pressed={isSelected}
             aria-label={`Checkpoint ${cp.name}`}
             style={{ cursor: 'pointer' }}
             onClick={() => onCheckpointSelect(cp.id)}

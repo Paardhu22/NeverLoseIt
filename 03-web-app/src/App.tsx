@@ -1,34 +1,43 @@
 import {lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent} from 'react';
-import {createFoodCourtLayout, createDefaultCinemaLayout, type FoodCourtSelection, type CinemaSeat, type CinemaCheckpoint} from '@never-lose-it/mall-3d';
-import {buildNavGraph, findRoute, rankMatches, nearestCheckpoints, getCheckpointItems, browseCheckpointItems, categoryCounts, type Category, type FoundItem, type LostReport, type MallRoute} from '@never-lose-it/recovery-logic';
+import {createFoodCourtLayout} from "@never-lose-it/mall-3d/food-court/layout";
+import {IMAX_CINEMA_LAYOUT} from "@never-lose-it/mall-3d/cinema/layout";
+import {type FoodCourtSelection, type CinemaSeat, type CinemaCheckpoint} from '@never-lose-it/mall-3d';
+import {buildNavGraph, findRoute, rankMatches, nearestCheckpoints, getCheckpointItems, browseCheckpointItems, categoryCounts, type Category, type FoundItem, type LostReport, type Mall, type MallRoute} from '@never-lose-it/recovery-logic';
 import {Modal, ReportForm, RecoveryFlow} from './workflows';
 import {Icon, categoryLabels, categories} from './ui';
 import {mall as sharedMall} from './integration';
 import {syntheticInventory} from './demo-inventory';
 import {ItemArt} from './ItemArt';
-import {useRecoveryBackend, visitorReference} from './useRecoveryBackend';
+import {visitorReference} from './visitorReference';
+import {useRecoveryBackend} from './useRecoveryBackend';
 import {AgentActivity, AiBadge, LiveClaim, LiveReportForm, RunResults} from './LiveRecovery';
 import {StaffDesk} from './StaffDesk';
-import type {ClaimSession} from './api';
+import {api, staffHeaders, type ClaimSession} from './api';
+import {AccountInbox} from './AccountInbox';
 import {RouteMap} from './RouteMap';
-import {InteriorNavigation,CinemaDirectory,cinemaKeyboardSelection} from './InteriorNavigation';
+import {InteriorNavigation,CinemaDirectory} from './InteriorNavigation';
 
-const Cinema = lazy(() => import('@never-lose-it/mall-3d').then(module => ({default:module.CinemaMap})));
-const FoodCourt = lazy(() => import('@never-lose-it/mall-3d').then(module => ({default:module.FoodCourtMap})));
-const LayoutBuilder = lazy(() => import('@never-lose-it/mall-3d').then(module => ({default:module.MallLayoutBuilder})));
+const Cinema = lazy(() => import('@never-lose-it/mall-3d/cinema').then(module => ({default:module.CinemaMap})));
+const FoodCourt = lazy(() => import('@never-lose-it/mall-3d/food-court').then(module => ({default:module.FoodCourtMap})));
+const LayoutBuilder = lazy(() => import('@never-lose-it/mall-3d/builder').then(module => ({default:module.MallLayoutBuilder})));
 
-export function App() {
-  const [demoMall, setMall] = useState(sharedMall);
-  const backend=useRecoveryBackend(demoMall);
-  const [claimantRef]=useState(visitorReference);
+type AppProps = {account?:{uid:string;staff:boolean}; onSignOut?:()=>void; accountError?:string; onSignIn?:()=>void;publishedMall?:Mall};
+export function App({account,onSignOut,accountError,onSignIn,publishedMall}:AppProps = {}) {
+  const defaultMall=publishedMall ?? sharedMall;
+  const [demoMall, setMall] = useState(defaultMall);
+  const backend=useRecoveryBackend(demoMall, Boolean(account), !onSignIn);
+  const [inboxUnread,setInboxUnread]=useState(0);
+  const [claimantRef]=useState(()=>account?.uid ?? visitorReference());
   const [contextVisible,setContextVisible]=useState(false);
   const [interior,setInterior]=useState<'cinema'|'food-court'>();
+  const previousInterior=useRef(false);
+  const interiorTrigger=useRef<HTMLElement | SVGElement | null>(null);
   const cinemaOpen=interior === 'cinema';
   const [foodSelection,setFoodSelection]=useState<FoodCourtSelection>();
-  const cinemaLayout=useMemo(()=>createDefaultCinemaLayout(),[]);
+  const cinemaLayout=IMAX_CINEMA_LAYOUT;
   const foodLayout=useMemo(()=>createFoodCourtLayout({venueId:'f4-dining',name:demoMall.floors.flatMap(floor=>floor.stores).find(value=>value.id === 'f4-dining')?.name ?? 'Food court'}),[demoMall]);
   const mapHost=useRef<HTMLDivElement>(null);
-  const frozenMap=useRef<{floorId:string;storeId?:string;checkpointId?:string;width:number;height:number;context:boolean;panelView:typeof panelView} | undefined>(undefined);
+  const frozenMap=useRef<{floorId:string;storeId?:string;checkpointId?:string;width:number;height:number;context:boolean;panelView:typeof panelView;raiseStoreFocus:boolean} | undefined>(undefined);
   const [cinemaSelection,setCinemaSelection]=useState<{seat?:CinemaSeat;point?:CinemaCheckpoint}>({});
   const [claimContext,setClaimContext]=useState<{mode:'server'|'local';session?:ClaimSession;reportId?:string}>({mode:'local'});
   const [panelView, setPanelView] = useState<'discover' | 'store' | 'checkpoint' | 'route'>('discover');
@@ -58,7 +67,7 @@ export function App() {
   const floors = demoMall.floors;
   const stores = floors.flatMap(f => f.stores);
   const checkpoints = floors.flatMap(f => f.checkpoints);
-  const inventory = useMemo(() => (backend.state === 'connected' ? backend.items : syntheticInventory).filter(item => demoMall.floors.some(floor => floor.checkpoints.some(checkpoint => checkpoint.id === item.checkpointId))), [demoMall,backend.state,backend.items]);
+  const inventory = useMemo(() => (backend.state === 'connected' ? backend.items : account ? [] : syntheticInventory).filter(item => demoMall.floors.some(floor => floor.checkpoints.some(checkpoint => checkpoint.id === item.checkpointId))), [demoMall,backend.state,backend.items,account]);
   const currentFloor = floors.find(f => f.id === floorId);
   const store = stores.find(s => s.id === storeId);
   const checkpoint = checkpoints.find(c => c.id === checkpointId);
@@ -68,8 +77,10 @@ export function App() {
 
   function enterInterior(kind:'cinema'|'food-court',push=true) {
     if(!interior) {
+      const active=document.activeElement;
+      interiorTrigger.current=active instanceof HTMLElement || active instanceof SVGElement ? active : null;
       const bounds=mapHost.current?.getBoundingClientRect();
-      frozenMap.current={floorId,storeId,checkpointId,width:bounds?.width ?? 900,height:bounds?.height ?? 700,context:contextVisible,panelView};
+      frozenMap.current={floorId,storeId:storeId,checkpointId:checkpointId,width:bounds?.width ?? 900,height:bounds?.height ?? 700,context:contextVisible,panelView,raiseStoreFocus:contextVisible && panelView === 'store'};
     }
     setInterior(kind);setPlaying(false);setContextVisible(false);
     if(push && window.history.state?.nliInterior !== kind) window.history.pushState({...window.history.state,nliInterior:kind},'',`#${kind}`);
@@ -79,8 +90,12 @@ export function App() {
     setInterior(undefined);
     if(restore) {
       setContextVisible(frozenMap.current?.context ?? false);
-      setStoreId(frozenMap.current?.storeId);setCheckpointId(frozenMap.current?.checkpointId);
-      if(frozenMap.current) setPanelView(frozenMap.current.panelView);
+      const previous=frozenMap.current;
+      if(previous) {
+        setFloorId(previous.floorId);setStoreId(previous.storeId);setCheckpointId(previous.checkpointId);
+        setPanelView(previous.panelView);
+      }
+
     }
     if(pop && window.history.state?.nliInterior) window.history.back();
   }
@@ -92,13 +107,19 @@ export function App() {
         if(venue) {setStoreId(venue.id);setFloorId(venue.floorId);setPanelView('store');}
       } else closeInterior(false);
     };
-    const onKey=(event:KeyboardEvent)=>{if(event.key === 'Escape' && interior && !dialog && !recoveryItem) {event.preventDefault();closeInterior();}};
+    const onKey=(event:KeyboardEvent)=>{if(event.key === 'Escape' && !event.defaultPrevented && interior && !dialog && !recoveryItem) {event.preventDefault();closeInterior();}};
     window.addEventListener('popstate',onBack);window.addEventListener('keydown',onKey);
     return ()=>{window.removeEventListener('popstate',onBack);window.removeEventListener('keydown',onKey);};
   });
+  useEffect(()=>{
+    const wasOpen=previousInterior.current;previousInterior.current=Boolean(interior);
+    if(!interior && !wasOpen)return;
+    const frame=requestAnimationFrame(()=>{if(interior)document.querySelector<HTMLElement>('.interior-back')?.focus({preventScroll:true});else if(interiorTrigger.current?.isConnected && interiorTrigger.current.getClientRects().length)interiorTrigger.current.focus({preventScroll:true});else mapHost.current?.focus({preventScroll:true});});
+    return ()=>cancelAnimationFrame(frame);
+  },[interior]);
   const locationContext=interior === 'food-court' && foodSelection ? `Food court · ${foodSelection.kind === 'table' ? `Table ${foodSelection.label}` : foodSelection.label} · ${foodLayout.zones.find(zone=>zone.id === foodSelection.zoneId)?.name ?? 'Dining area'}` : cinemaOpen && cinemaSelection.seat ? `IMAX · Seat ${cinemaSelection.seat.label} · ${cinemaSelection.point?.name ?? ''}` : cinemaOpen && cinemaSelection.point ? `IMAX · ${cinemaSelection.point.name}` : undefined;
   function chooseCinemaSeat(seat:CinemaSeat,point:CinemaCheckpoint) {setCinemaSelection({seat,point});setContextVisible(true);setPanelView('store');}
-  function chooseCinemaPoint(point:CinemaCheckpoint) {setCinemaSelection({point});setContextVisible(true);setPanelView('store');}
+  function chooseCinemaPoint(point:CinemaCheckpoint) {setCinemaSelection(previous=>({...previous,point}));setContextVisible(true);setPanelView('store');}
   function chooseFood(value:FoodCourtSelection) {setFoodSelection(value);setContextVisible(true);setPanelView('store');setSheetSnap('peek');}
   function selectCheckpoint(id: string) {
     const next = checkpoints.find(c => c.id === id);
@@ -109,6 +130,7 @@ export function App() {
   function selectStore(id: string) {
     const next = stores.find(s => s.id === id);
     if (!next) return;
+
     if(id === 'f4-imax' || id === 'f4-dining') enterInterior(id === 'f4-imax' ? 'cinema' : 'food-court'); else closeInterior(true,false);
     setContextVisible(id !== 'f4-imax' && id !== 'f4-dining');
     setStoreId(id); setFloorId(next.floorId); setSearch(''); setRoute(undefined); setPlaying(false); setPanelView(id === 'f4-imax' || id === 'f4-dining' || !checkpointId ? 'store' : 'checkpoint'); setSheetSnap('peek');
@@ -129,7 +151,7 @@ export function App() {
   function viewFloor(id: string) {
     if (!floors.some(floor => floor.id === id)) return;
     setFloorId(id); setPlaying(false);
-    closeInterior();
+    closeInterior(true,false);if(interior){setContextVisible(false);setCheckpointId(undefined);}
     const step = route?.segments.findIndex(segment => segment.floorId === id) ?? -1;
     if (step >= 0) setRouteStep(step);
   }
@@ -144,7 +166,7 @@ export function App() {
     setPlaying(true);
   }
   function tryDemo() {
-    closeInterior();setContextVisible(true);
+    closeInterior(true,false);setContextVisible(true);
     const rareRabbit = stores.find(store => store.id === 'rare-rabbit');
     const destination = checkpoints.find(checkpoint => checkpoint.id === 'f2-cp1');
     if (!rareRabbit || !destination) {setNotice('Restore the shared layout to try the Rare Rabbit demonstration.'); return;}
@@ -216,20 +238,21 @@ export function App() {
   const visibleFloors = allFloors ? floors : floors.filter(floor => floor.id === floorId);
 
   return <div className="app-shell">
+    {account && dialog !== 'reports' && <AccountInbox open={false} recent={backend.history} onUnread={setInboxUnread}/>}
     <header className="topbar">
       <a className="brand" href="#main" onClick={event=>{event.preventDefault();closeInterior();setScreen('explore');setContextVisible(false);}} aria-label="Never Lose It home"><span className="brand-mark"><Icon name="pin"/></span><span>never lose it<span className="brand-dot">.</span></span></a>
-      <div className="mall-picker"><Icon name="pin"/><label className="sr-only" htmlFor="mall-select">Shopping mall</label><select id="mall-select" value="lexus" onChange={()=>{closeInterior();setScreen('explore');}}><option value="lexus">{demoMall.name}</option></select><span className="demo-indicator">DEMO</span></div>
-      <nav className="topnav" aria-label="Main navigation"><button className="text-button" onClick={()=>setDialog('reports')}>My reports{reports.length + backend.history.length > 0 && <span className="count">{reports.length + backend.history.length}</span>}</button><button className="ai-status-button" onClick={()=>setDialog('activity')}>{backend.state === 'connecting' ? 'Connecting…' : <AiBadge connected={backend.state === 'connected'} health={backend.health} mode={backend.history[0]?.aiMode} busy={backend.busy} events={backend.events}/>}</button></nav>
+      <div className="mall-picker"><Icon name="pin"/><label className="sr-only" htmlFor="mall-select">Shopping mall</label><select id="mall-select" value="lexus" onChange={()=>{closeInterior();setScreen('explore');}}><option value="lexus">{demoMall.name}</option></select>{!account && <span className="demo-indicator">DEMO</span>}</div>
+      {accountError && <p role="alert">{accountError}</p>}<nav className="topnav" aria-label="Main navigation">{account && <button className="text-button" onClick={onSignOut}>Sign out</button>}{onSignIn && <button className="text-button" onClick={onSignIn}>Sign in</button>}<button className="text-button" onClick={()=>setDialog('reports')}>My reports{inboxUnread>0 && <span aria-live="polite"> · {inboxUnread} unread</span>}{reports.length + backend.history.length > 0 && <span className="count">{reports.length + backend.history.length}</span>}</button><button className="ai-status-button" onClick={()=>setDialog('activity')}>{backend.state === 'connecting' ? 'Connecting…' : <AiBadge demo={!account} connected={backend.state === 'connected'} health={backend.health} mode={backend.history[0]?.aiMode} busy={backend.busy} events={backend.events}/>}</button></nav>
     </header>
     {screen === 'explore' ? <main id="main" className="map-workspace" data-interior={interior ?? ''} data-sheet={sheetSnap} data-context={contextVisible} aria-label="Mall navigation">
       <h1 className="sr-only">{demoMall.name} navigation and lost property</h1>
       <section className="map-space" data-interior={Boolean(interior)} aria-label="Mall explorer">
-        <div ref={mapHost} className="persistent-mall" aria-hidden={Boolean(interior)} inert={Boolean(interior)} style={interior && frozenMap.current ? {visibility:'hidden',width:frozenMap.current.width,height:frozenMap.current.height} : undefined}>
-          <RouteMap playing={playing && !interior} step={routeStep} replay={routeReplay} onSegmentEnd={finishRouteSegment} className="district-map" mall={demoMall} floorId={interior ? frozenMap.current?.floorId ?? floorId : floorId} selectedStoreId={interior ? frozenMap.current?.storeId : storeId} selectedCheckpointId={interior ? frozenMap.current?.checkpointId : checkpointId} route={route} onStoreSelect={selectStore} onCheckpointSelect={selectCheckpoint} onFloorRequest={viewFloor} height="100%" showGrid={false} highlightedCheckpointIds={checkpoints.filter(point=>point.floorId === floorId && inventory.some(item=>item.checkpointId === point.id)).map(point=>point.id)}/>
+        <div ref={mapHost} className="persistent-mall" tabIndex={-1} aria-hidden={Boolean(interior)} inert={Boolean(interior)} style={interior && frozenMap.current ? {visibility:'hidden',width:frozenMap.current.width,height:frozenMap.current.height} : undefined}>
+          <RouteMap playing={playing && !interior} step={routeStep} replay={routeReplay} onSegmentEnd={finishRouteSegment} className="district-map" mall={demoMall} floorId={interior ? frozenMap.current?.floorId ?? floorId : floorId} selectedStoreId={interior ? frozenMap.current?.storeId : storeId} raiseStoreFocus={interior ? frozenMap.current?.raiseStoreFocus : contextVisible && panelView === 'store'} selectedCheckpointId={interior ? frozenMap.current?.checkpointId : checkpointId} route={route} onStoreSelect={selectStore} onCheckpointSelect={selectCheckpoint} onFloorRequest={viewFloor} height="100%" showGrid={false} highlightedCheckpointIds={checkpoints.filter(point=>point.floorId === floorId && inventory.some(item=>item.checkpointId === point.id)).map(point=>point.id)}/>
         </div>
-        {interior && <div className="interior-view" onKeyDown={cinemaOpen ? cinemaKeyboardSelection : undefined}>
+        {interior && <div className="interior-view">
           <Suspense fallback={<p className="cinema-loading" role="status">Entering {cinemaOpen ? 'cinema' : 'food court'}…</p>}>
-            {cinemaOpen ? <Cinema layout={cinemaLayout} className="cinema-map" height="100%" selectedSeatId={cinemaSelection.seat?.id} selectedCheckpointId={cinemaSelection.point?.id} onSeatSelect={chooseCinemaSeat} onCheckpointSelect={chooseCinemaPoint} onExitCinema={()=>closeInterior()} onFloorSelect={viewFloor} availableFloors={floors.map(value=>({id:value.id,label:value.label}))}/> : <FoodCourt initialSelection={foodSelection} layout={foodLayout} height="100%" onExit={()=>closeInterior()} onTableSelect={(table,zone)=>chooseFood({kind:'table',id:table.id,label:table.label,zoneId:zone.id})} onRestaurantSelect={(counter,zone)=>chooseFood({kind:'restaurant',id:counter.id,label:counter.name,zoneId:zone.id})} onZoneSelect={zone=>chooseFood({kind:'zone',id:zone.id,label:zone.name,zoneId:zone.id})}/>}
+            {cinemaOpen ? <Cinema layout={cinemaLayout} className="cinema-map" height="100%" selectedSeatId={cinemaSelection.seat?.id ?? ''} selectedCheckpointId={cinemaSelection.point?.id ?? ''} onSeatSelect={chooseCinemaSeat} onCheckpointSelect={chooseCinemaPoint}/> : <FoodCourt initialSelection={foodSelection} layout={foodLayout} height="100%" onExit={()=>closeInterior()} onTableSelect={(table,zone)=>chooseFood({kind:'table',id:table.id,label:table.label,zoneId:zone.id})} onRestaurantSelect={(counter,zone)=>chooseFood({kind:'restaurant',id:counter.id,label:counter.name,zoneId:zone.id})} onZoneSelect={zone=>chooseFood({kind:'zone',id:zone.id,label:zone.name,zoneId:zone.id})}/>}
           </Suspense>
           <InteriorNavigation name={cinemaOpen ? 'IMAX cinema' : 'Food court'} floors={floors} venueFloorId={store?.floorId ?? floorId} onExit={()=>closeInterior()} onFloor={viewFloor}/>
           {cinemaOpen && <CinemaDirectory layout={cinemaLayout} selectedSeatId={cinemaSelection.seat?.id} selectedPointId={cinemaSelection.point?.id} onSeat={chooseCinemaSeat} onPoint={chooseCinemaPoint}/>}
@@ -238,11 +261,11 @@ export function App() {
         <div className="map-search-stack">
           <div className="search-area"><Icon name="search"/><label className="sr-only" htmlFor="store-search">Search stores across all floors</label><input id="store-search" type="search" placeholder="Search a store or place" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {if (event.key === 'Escape') setSearch('');}} autoComplete="off"/>{search ? <button className="search-clear" aria-label="Clear search" onClick={() => setSearch('')}><Icon name="close"/></button> : <kbd>⌕</kbd>}
           {search && <div className="search-results"><p className="eyebrow">STORES · ALL FLOORS</p>{searchResults.length ? searchResults.map(result => <button key={result.id} onClick={() => selectStore(result.id)}><span className="result-icon"><Icon name="store"/></span><span>{result.name}<small>{floorName(result.floorId)}</small></span><Icon name="arrow"/></button>) : <p className="no-results">No stores match “{search}”. Try another name.</p>}</div>}</div>
-          <div className="map-chips"><button aria-pressed={panelView === 'discover' && browseMode === 'stores'} onClick={() => openDirectory('stores')}><Icon name="store"/>Stores</button><button aria-pressed={panelView === 'discover' && browseMode === 'checkpoints'} onClick={() => openDirectory()}><Icon name="shield"/>Recovery points</button><button onClick={tryDemo}><Icon name="route"/>Try the demo</button></div>
+          <div className="map-chips"><button aria-pressed={panelView === 'discover' && browseMode === 'stores'} onClick={() => openDirectory('stores')}><Icon name="store"/>Stores</button><button aria-pressed={panelView === 'discover' && browseMode === 'checkpoints'} onClick={() => openDirectory()}><Icon name="shield"/>Recovery points</button>{!account && <button onClick={tryDemo}><Icon name="route"/>Try the demo</button>}</div>
         </div>
-        <nav className="floor-rail" aria-label="Choose a floor"><span>FLOOR</span>{[...floors].reverse().map(floor => <button key={floor.id} aria-label={floor.label} aria-pressed={floorId === floor.id} onClick={() => viewFloor(floor.id)}>{String(floor.level).padStart(2,'0')}</button>)}</nav>
+        <nav className="floor-rail" aria-label="Choose a floor"><span>FLOOR</span>{[...floors].reverse().map(floor => <button key={floor.id} aria-label={floor.label} aria-pressed={floorId === floor.id} onClick={() => viewFloor(floor.id)}>{floor.level}</button>)}</nav>
         <div className="map-caption"><span className="caption-dot"/><span>{currentFloor?.label}<small>{currentFloor?.stores.length} places to explore</small></span><span className="caption-divider"/><span className="map-caption-note">Illustrative mall</span></div>
-        {demoMall !== sharedMall && <button className="restore-layout" disabled={backend.busy} onClick={() => {setMall(sharedMall); setStoreId(undefined); setCheckpointId(undefined); setRoute(undefined); setPlaying(false); setPanelView('discover'); setFloorId('f3'); setNotice('Original Lexus Mall restored.');}}>Edited layout · Restore original <Icon name="back"/></button>}
+        {demoMall !== defaultMall && <button className="restore-layout" disabled={backend.busy} onClick={() => {setMall(defaultMall); setStoreId(undefined); setCheckpointId(undefined); setRoute(undefined); setPlaying(false); setPanelView('discover'); setFloorId('f3'); setNotice('Original Lexus Mall restored.');}}>Edited layout · Restore original <Icon name="back"/></button>}
         {notice && <div className="map-toast" role="status"><Icon name="check"/>{notice}</div>}
       </section>
       {contextVisible && <aside className="context-panel" data-snap={sheetSnap} aria-label="Recovery checkpoints" style={{'--sheet-offset':`${sheetOffset}px`} as CSSProperties}>
@@ -262,7 +285,7 @@ export function App() {
             <div className="checkpoint-actions">{store && <label className="route-accessibility"><input type="checkbox" checked={stepFree} onChange={event=>setStepFree(event.target.checked)}/>Step-free route</label>}{store ? <button className="primary-button full-width" disabled={!availableRoute} onClick={previewRoute}><Icon name="route"/>Get directions <Icon name="arrow"/></button> : <button className="secondary-button full-width" onClick={() => openDirectory('stores')}><Icon name="pin"/>Choose your starting store</button>}{routeResult && !routeResult.ok && <p className="form-error">{routeResult.error.message}</p>}{store && <p className="from-caption">From {store.name} · {floorName(store.floorId)}</p>}</div>
             <div className="section-heading inventory-heading"><h3>Waiting to be found</h3><span className="synthetic-tag">{backend.state === 'connected' ? 'SERVER INVENTORY' : 'OFFLINE DEMO'}</span></div>
             <div className="categories" aria-label="Filter found items by category">{[undefined,...categories].map(value => <button key={value ?? 'all'} aria-pressed={category === value} onClick={() => {setCategory(value); setSheetSnap('full');}}>{value ? categoryLabels[value] : 'All items'}<span className="category-count" aria-hidden="true">{value ? counts?.[value] ?? 0 : checkpointId ? getCheckpointItems(inventory,checkpointId).length : 0}</span></button>)}</div>
-            <label className="inventory-search"><span className="sr-only">Search found items at this checkpoint</span><input type="search" placeholder="Search found items" value={itemQuery} onChange={event=>setItemQuery(event.target.value)}/>{itemQuery && <button type="button" onClick={()=>setItemQuery('')}>Clear</button>}</label><div className="item-list" aria-live="polite">{items.length ? items.map(item => <article className="item-card" key={item.id}><button className="item-open" onClick={() => openRecovery(item)} aria-label={`This could be mine: ${item.title}`}><div className={`item-art tone-${(item as {tone?:string}).tone ?? 'slate'}`}><span className="art-demo">DEMO</span><ItemArt item={item}/></div><div className="item-body"><h3>{item.title}</h3><p>{categoryLabels[item.category]}<span>·</span>Available</p>{Number.isFinite(Date.parse(item.foundAt)) && <time dateTime={item.foundAt}>Found {new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short'}).format(new Date(item.foundAt))}</time>}</div><span className="item-arrow"><Icon name="arrow"/></span></button></article>) : <div className="empty-state"><Icon name="search"/><h3>{itemQuery ? 'No items match your search' : 'No items here yet'}</h3><p>{itemQuery ? 'Try a colour or a different item name.' : 'Try another category or report your item.'}</p>{(itemQuery || category) && <button className="text-link" onClick={()=>{setItemQuery('');setCategory(undefined);}}>Show all items</button>}<button className="text-link" onClick={() => setDialog('report')}>Report an item <Icon name="arrow"/></button></div>}</div>
+            <label className="inventory-search"><span className="sr-only">Search found items at this checkpoint</span><input type="search" placeholder="Search found items" value={itemQuery} onChange={event=>setItemQuery(event.target.value)}/>{itemQuery && <button type="button" onClick={()=>setItemQuery('')}>Clear</button>}</label><div className="item-list" aria-live="polite">{items.length ? items.map(item => <article className="item-card" key={item.id}><button className="item-open" onClick={() => openRecovery(item)} aria-label={`This could be mine: ${item.title}`}><div className={`item-art tone-${(item as {tone?:string}).tone ?? 'slate'}`}>{!account && <span className="art-demo">DEMO</span>}<ItemArt item={item}/></div><div className="item-body"><h3>{item.title}</h3><p>{categoryLabels[item.category]}<span>·</span>Available</p>{Number.isFinite(Date.parse(item.foundAt)) && <time dateTime={item.foundAt}>Found {new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short'}).format(new Date(item.foundAt))}</time>}</div><span className="item-arrow"><Icon name="arrow"/></span></button></article>) : <div className="empty-state"><Icon name="search"/><h3>{itemQuery ? 'No items match your search' : 'No items here yet'}</h3><p>{itemQuery ? 'Try a colour or a different item name.' : 'Try another category or report your item.'}</p>{(itemQuery || category) && <button className="text-link" onClick={()=>{setItemQuery('');setCategory(undefined);}}>Show all items</button>}<button className="text-link" onClick={() => setDialog('report')}>Report an item <Icon name="arrow"/></button></div>}</div>
             <p className="quiet-note"><Icon name="shield"/>Staff verify ownership before collection.</p>
           </> : panelView === 'store' && store && interior ? <div className="selected-interior-context">
             <p className="interior-zone-name">{cinemaOpen ? cinemaSelection.point?.name ?? 'Choose a seat on the map' : foodSelection ? foodLayout.zones.find(zone=>zone.id === foodSelection.zoneId)?.name : 'Choose a table or restaurant'}</p>
@@ -277,23 +300,28 @@ export function App() {
             <p className="panel-copy">Start your search at a recovery point.</p>
             <div className="section-heading"><h3>Recovery points nearby</h3><span>{nearby.length} locations</span></div>
             <div className="checkpoint-list">{nearby.map(point => {const location=checkpoints.find(value => value.id === point.checkpointId); return location && <button className="checkpoint-card" key={location.id} onClick={() => selectCheckpoint(location.id)}><span className="checkpoint-icon"><Icon name="shield"/></span><span><strong>{location.name}</strong><small>{floorName(location.floorId)}<i/> {getCheckpointItems(inventory,location.id).length} items</small></span><Icon name="arrow"/></button>;})}</div>
-            <button className="demo-prompt" onClick={tryDemo}><span className="demo-prompt-icon"><Icon name="sparkle"/></span><span><strong>Try the Rare Rabbit story</strong><small>A recovery journey across two floors</small></span><Icon name="arrow"/></button>
+            {!account && <button className="demo-prompt" onClick={tryDemo}><span className="demo-prompt-icon"><Icon name="sparkle"/></span><span><strong>Try the Rare Rabbit story</strong><small>A recovery journey across two floors</small></span><Icon name="arrow"/></button>}
             <button className="text-link" onClick={() => {setStoreId(undefined); openDirectory('stores');}}>Choose another store <Icon name="arrow"/></button>
           </> : <>
             <p className="panel-copy">Find a place. Reconnect with a belonging.</p>
             <div className="browse-tabs" aria-label="Browse mall"><button aria-pressed={browseMode === 'checkpoints'} onClick={() => setBrowseMode('checkpoints')}>Recovery points</button><button aria-pressed={browseMode === 'stores'} onClick={() => setBrowseMode('stores')}>Stores</button></div>
             <div className="section-heading"><h3>{browseMode === 'stores' ? 'Store directory' : 'Recovery checkpoints'}</h3><button className="floor-filter" onClick={() => setAllFloors(value => !value)}>{allFloors ? 'All floors' : currentFloor?.label}<Icon name="layers"/></button></div>
-            <div className="checkpoint-list">{visibleFloors.map(floor => <div className="checkpoint-group" key={floor.id}><h3>{floor.label}<span>{browseMode === 'stores' ? `${floor.stores.length} stores` : `${floor.checkpoints.length} points`}</span></h3>{browseMode === 'checkpoints' ? floor.checkpoints.map(location => <button className="checkpoint-card" key={location.id} onClick={() => selectCheckpoint(location.id)}><span className="checkpoint-icon"><Icon name="shield"/></span><span><strong>{location.name}</strong><small>{getCheckpointItems(inventory,location.id).length} found items<span className="row-demo">Demo</span></small></span><Icon name="arrow"/></button>) : floor.stores.map(location => <button className="checkpoint-card store-row" key={location.id} onClick={() => selectStore(location.id)}><span className="checkpoint-icon"><Icon name="store"/></span><span><strong>{location.name}</strong><small>{floor.label}</small></span><Icon name="arrow"/></button>)}</div>)}</div>
-            <button className="demo-prompt" onClick={tryDemo}><span className="demo-prompt-icon"><Icon name="sparkle"/></span><span><strong>Lost near Rare Rabbit?</strong><small>Try a cross-floor recovery journey</small></span><Icon name="arrow"/></button>
+            <div className="checkpoint-list">{visibleFloors.map(floor => <div className="checkpoint-group" key={floor.id}><h3>{floor.label}<span>{browseMode === 'stores' ? `${floor.stores.length} stores` : `${floor.checkpoints.length} points`}</span></h3>{browseMode === 'checkpoints' ? floor.checkpoints.map(location => <button className="checkpoint-card" key={location.id} onClick={() => selectCheckpoint(location.id)}><span className="checkpoint-icon"><Icon name="shield"/></span><span><strong>{location.name}</strong><small>{getCheckpointItems(inventory,location.id).length} found items{!account && <span className="row-demo">Demo</span>}</small></span><Icon name="arrow"/></button>) : floor.stores.map(location => <button className="checkpoint-card store-row" key={location.id} onClick={() => selectStore(location.id)}><span className="checkpoint-icon"><Icon name="store"/></span><span><strong>{location.name}</strong><small>{floor.label}</small></span><Icon name="arrow"/></button>)}</div>)}</div>
+            {!account && <button className="demo-prompt" onClick={tryDemo}><span className="demo-prompt-icon"><Icon name="sparkle"/></span><span><strong>Lost near Rare Rabbit?</strong><small>Try a cross-floor recovery journey</small></span><Icon name="arrow"/></button>}
           </>}
         </div>
-        <div className="panel-footer"><button className="report-button" onClick={() => setDialog('report')}><Icon name="plus"/>{interior && locationContext ? 'Report an item here' : 'Report a lost item'} <Icon name="arrow"/></button><p><span/>{backend.state === 'connected' ? 'Synthetic demo · Server-backed claims' : 'Offline demo · Local only'}</p></div>
+        <div className="panel-footer"><button className="report-button" onClick={() => setDialog('report')}><Icon name="plus"/>{interior && locationContext ? 'Report an item here' : 'Report a lost item'} <Icon name="arrow"/></button><p><span/>{account ? (backend.state === 'connected' ? 'Signed in · Server-backed claims' : 'Recovery service unavailable') : backend.state === 'connected' ? 'Synthetic demo · Server-backed claims' : 'Offline demo · Local only'}</p></div>
       </aside>}
-    </main> : screen === 'staff' ? <StaffDesk mall={demoMall} connected={backend.state === 'connected'} onChanged={()=>{void backend.refresh();}}/> : <main id="main" className="builder-screen"><div className="builder-heading"><div><p className="eyebrow">LOCAL LAYOUT EDITOR</p><h1>Layout studio</h1></div><button className="secondary-button" onClick={() => setScreen('explore')}><Icon name="back"/>Back to map</button></div><p className="builder-note">Changes apply to this tab. Routes update with your layout.</p><Suspense fallback={<p role="status">Loading layout studio…</p>}><LayoutBuilder initialMall={demoMall} onApply={next => {if(backend.busy) {setNotice('Wait for report processing before applying a layout.');return;}closeInterior();setMall(next); setStoreId(undefined); setCheckpointId(undefined); setCategory(undefined); setRoute(undefined); setPlaying(false); setPanelView('discover'); setFloorId(next.floors[0]?.id ?? ''); setScreen('explore'); setNotice('Layout applied. Routes updated.');}}/></Suspense></main>}
-    <nav className="bottom-dock" aria-label="Explore navigation"><button aria-pressed={screen === 'explore' && !contextVisible} onClick={()=>{closeInterior();setScreen('explore');setContextVisible(false);}}>Explore</button><button aria-pressed={screen === 'explore' && contextVisible} onClick={()=>openDirectory()}>Recover</button><button disabled={backend.busy} onClick={()=>setDialog('report')}>Report</button><button onClick={()=>{closeInterior();setScreen('staff');setPlaying(false);}}>Staff</button><button disabled={backend.busy} onClick={()=>{closeInterior();setScreen('builder');setPlaying(false);}}>Studio</button></nav>
-    {dialog === 'activity' && <Modal title="Agent activity" onClose={()=>setDialog(undefined)}><AiBadge connected={backend.state === 'connected'} health={backend.health} mode={backend.history[0]?.aiMode} busy={backend.busy} events={backend.events}/><AgentActivity events={backend.events} busy={backend.busy} error={backend.error}/>{backend.state !== 'connected' && <button className="secondary-button" disabled={backend.state === 'connecting'} onClick={backend.reconnect}>Reconnect to backend</button>}</Modal>}
-    {dialog === 'report' && <Modal title="Report an item" onClose={()=>setDialog(undefined)}>{backend.state === 'connected' ? <><LiveReportForm mall={demoMall} initialFloorId={store?.floorId ?? floorId} initialStoreId={storeId} initialCheckpointId={interior ? nearby[0]?.checkpointId : checkpointId} locationContext={locationContext} claimantRef={claimantRef} busy={backend.busy} onSubmit={submitLive}/>{backend.busy && <AgentActivity events={backend.events} busy error={backend.error}/>}</> : <><p className="form-error">{backend.state === 'connecting' ? 'Connecting to the server…' : 'Backend unavailable or layout sync failed. This form saves a local demo only; no report, image or claim is sent.'}</p><button className="secondary-button" disabled={backend.state === 'connecting'} onClick={backend.reconnect}>Reconnect for lost/found submissions and photo uploads</button><ReportForm mall={demoMall} initialFloorId={store?.floorId ?? floorId} initialStoreId={storeId} locationContext={locationContext} existingIds={reports.map(report=>report.id)} onSubmit={submitReport}/></>}</Modal>}
-    {dialog === 'reports' && <Modal title="Your reports" onClose={() => setDialog(undefined)}><RunResults runs={backend.history} onSelect={openResultItem} onVerify={(item,session,reportId)=>{setDialog(undefined);openRecovery(item,session,reportId,true);}}/>{reports.length > 0 && <p className="modal-description">Local-only demo reports below were not sent to the server.</p>}{reports.length ? reports.map(report => {const matches = rankMatches(report, inventory, {mall:demoMall, graph:navGraph}); const candidates = matches.flatMap(match => {const item = inventory.find(i => i.id === match.itemId); return item ? [{item, match}] : [];}); return <article className="report-card" key={report.id}><span className="eyebrow">{categoryLabels[report.category]} · DEMO REPORT</span><h3>{report.description}</h3><p>Last seen: {stores.find(s => s.id === report.lastSeenStoreId)?.name ?? floors.find(f => f.id === report.lastSeenFloorId)?.label}</p>{candidates.length ? <><p>{candidates.length} possible {candidates.length === 1 ? 'match' : 'matches'} based on the details you shared. These suggestions do not prove ownership.</p>{candidates.map(({item, match}) => <button className="candidate-button" title={match.reasons.join(' · ')} key={item.id} onClick={() => {setStoreId(report.lastSeenStoreId); selectCheckpoint(item.checkpointId); setCategory(item.category); setScreen('explore'); setDialog(undefined);}}>{item.title}<Icon name="arrow"/></button>)}</> : <p>No demo candidates fit the supplied details yet. Staff have not received this report.</p>}</article>;}) : backend.history.length ? null : <div className="empty-state"><Icon name="bags"/><h3>A fresh start</h3><p>You haven’t created a demo report yet.</p><button className="primary-button" onClick={() => setDialog('report')}>Report a lost item</button></div>}</Modal>}
-    {recoveryItem && <Modal title={claimContext.mode === 'server' ? 'Ownership verification' : 'Offline handoff simulation'} onClose={()=>setRecoveryItem(undefined)}>{claimContext.mode === 'server' ? <LiveClaim key={recoveryItem.id} item={recoveryItem} checkpointName={checkpoints.find(point=>point.id === recoveryItem.checkpointId)?.name} initial={claimContext.session} claimantRef={claimantRef} reportId={claimContext.reportId} onChanged={()=>{void backend.refresh();}}/> : <><div className="recovery-item-preview"><ItemArt item={recoveryItem}/><span>SYNTHETIC LOCAL ITEM</span></div><RecoveryFlow item={recoveryItem} checkpoint={checkpoints.find(point=>point.id === recoveryItem.checkpointId)} floorLabel={floorName(checkpoints.find(point=>point.id === recoveryItem.checkpointId)?.floorId)}/></>}</Modal>}
+    </main> : screen === 'staff' ? <StaffDesk identity={account?.uid} mall={demoMall} connected={backend.state === 'connected'} onChanged={()=>{void backend.refresh();}}/> : <main id="main" className="builder-screen"><div className="builder-heading"><div><p className="eyebrow">LOCAL LAYOUT EDITOR</p><h1>Layout studio</h1></div><button className="secondary-button" onClick={() => setScreen('explore')}><Icon name="back"/>Back to map</button></div><p className="builder-note">Changes apply to this tab. Routes update with your layout.</p>{(!account || account.staff) && backend.state === 'connected' && <button className="secondary-button" disabled={backend.busy} onClick={async()=>{
+      try {
+        await api('/mall',{method:'PUT',body:JSON.stringify(demoMall),headers:staffHeaders('staff-demo')});
+        setNotice('Current layout saved to the recovery service.');
+      } catch(error){setNotice((error as Error).message);}
+    }}>Publish current tab layout to recovery service</button>}{notice && <p role="status">{notice}</p>}<Suspense fallback={<p role="status">Loading layout studio…</p>}><LayoutBuilder initialMall={demoMall} onApply={next => {if(backend.busy) {setNotice('Wait for report processing before applying a layout.');return;}closeInterior();setMall(next); setStoreId(undefined); setCheckpointId(undefined); setCategory(undefined); setRoute(undefined); setPlaying(false); setPanelView('discover'); setFloorId(next.floors[0]?.id ?? ''); setScreen('explore'); setNotice('Layout applied. Routes updated.');}}/></Suspense></main>}
+    <nav className="bottom-dock" aria-label="Explore navigation"><button aria-pressed={screen === 'explore' && !contextVisible} onClick={()=>{closeInterior();setScreen('explore');setContextVisible(false);}}>Explore</button><button aria-pressed={screen === 'explore' && contextVisible} onClick={()=>openDirectory()}>Recover</button><button disabled={backend.busy} onClick={()=>setDialog('report')}>Report</button>{(!onSignIn && (!account || account.staff)) && <button onClick={()=>{closeInterior();setScreen('staff');setPlaying(false);}}>Staff</button>}<button disabled={backend.busy} onClick={()=>{closeInterior();setScreen('builder');setPlaying(false);}}>Studio</button></nav>
+    {dialog === 'activity' && <Modal title="Agent activity" onClose={()=>setDialog(undefined)}><AiBadge demo={!account} connected={backend.state === 'connected'} health={backend.health} mode={backend.history[0]?.aiMode} busy={backend.busy} events={backend.events}/><AgentActivity events={backend.events} busy={backend.busy} error={backend.error}/>{!onSignIn && backend.state !== 'connected' && <button className="secondary-button" disabled={backend.state === 'connecting'} onClick={backend.reconnect}>Reconnect to backend</button>}</Modal>}
+    {dialog === 'report' && <Modal title="Report an item" onClose={()=>setDialog(undefined)}>{backend.state === 'connected' ? <><LiveReportForm demo={!account} allowFound={!account || account.staff} mall={demoMall} initialFloorId={store?.floorId ?? floorId} initialStoreId={storeId} initialCheckpointId={interior ? nearby[0]?.checkpointId : checkpointId} locationContext={locationContext} claimantRef={claimantRef} busy={backend.busy} onSubmit={submitLive}/>{backend.busy && <AgentActivity events={backend.events} busy error={backend.error}/>}</> : account ? <p role="status">{backend.error || "Connecting to the authenticated recovery service…"}</p> : <><p className="form-error">{backend.state === 'connecting' ? 'Connecting to the server…' : 'Backend unavailable or layout sync failed. This form saves a local demo only; no report, image or claim is sent.'}</p>{onSignIn ? <button className="secondary-button" onClick={onSignIn}>Sign in to submit a report</button> : <button className="secondary-button" disabled={backend.state === 'connecting'} onClick={backend.reconnect}>Reconnect for lost/found submissions and photo uploads</button>}<ReportForm mall={demoMall} initialFloorId={store?.floorId ?? floorId} initialStoreId={storeId} locationContext={locationContext} existingIds={reports.map(report=>report.id)} onSubmit={submitReport}/></>}</Modal>}
+    {dialog === 'reports' && <Modal title="Your reports" onClose={() => setDialog(undefined)}>{account && <AccountInbox open recent={backend.history} onUnread={setInboxUnread} onCheckpoint={id=>{if(checkpoints.some(point=>point.id===id)){selectCheckpoint(id);setDialog(undefined);}else setNotice('This checkpoint is unavailable on the current mall layout.');}}/>}<RunResults mall={demoMall} runs={backend.history} onSelect={openResultItem} onVerify={(item,session,reportId)=>{setDialog(undefined);openRecovery(item,session,reportId,true);}}/>{reports.length > 0 && <p className="modal-description">Local-only demo reports below were not sent to the server.</p>}{reports.length ? reports.map(report => {const matches = rankMatches(report, inventory, {mall:demoMall, graph:navGraph}); const candidates = matches.flatMap(match => {const item = inventory.find(i => i.id === match.itemId); return item ? [{item, match}] : [];}); return <article className="report-card" key={report.id}><span className="eyebrow">{categoryLabels[report.category]} · DEMO REPORT</span><h3>{report.description}</h3><p>Last seen: {stores.find(s => s.id === report.lastSeenStoreId)?.name ?? floors.find(f => f.id === report.lastSeenFloorId)?.label}</p>{candidates.length ? <><p>{candidates.length} possible {candidates.length === 1 ? 'match' : 'matches'} based on the details you shared. These suggestions do not prove ownership.</p>{candidates.map(({item, match}) => <button className="candidate-button" title={match.reasons.join(' · ')} key={item.id} onClick={() => {setStoreId(report.lastSeenStoreId); selectCheckpoint(item.checkpointId); setCategory(item.category); setScreen('explore'); setDialog(undefined);}}>{item.title}<Icon name="arrow"/></button>)}</> : <p>No demo candidates fit the supplied details yet. Staff have not received this report.</p>}</article>;}) : backend.history.length ? null : <div className="empty-state"><Icon name="bags"/><h3>A fresh start</h3><p>You haven’t created a demo report yet.</p><button className="primary-button" onClick={() => setDialog('report')}>Report a lost item</button></div>}</Modal>}
+    {recoveryItem && <Modal title={claimContext.mode === 'server' ? 'Ownership verification' : 'Offline handoff simulation'} onClose={()=>setRecoveryItem(undefined)}>{claimContext.mode === 'server' ? <LiveClaim demo={!account} key={recoveryItem.id} item={recoveryItem} checkpointName={checkpoints.find(point=>point.id === recoveryItem.checkpointId)?.name} initial={claimContext.session} claimantRef={claimantRef} reportId={claimContext.reportId} onChanged={()=>{void backend.refresh();}}/> : <><div className="recovery-item-preview"><ItemArt item={recoveryItem}/><span>SYNTHETIC LOCAL ITEM</span></div><RecoveryFlow item={recoveryItem} checkpoint={checkpoints.find(point=>point.id === recoveryItem.checkpointId)} floorLabel={floorName(checkpoints.find(point=>point.id === recoveryItem.checkpointId)?.floorId)}/></>}</Modal>}
   </div>;
 }

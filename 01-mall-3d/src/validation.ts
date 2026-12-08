@@ -447,6 +447,11 @@ function parseConnector(raw: unknown, floorId: string, index: number): Connector
   };
 }
 
+const MAX_LAYOUT_JSON_BYTES = 512 * 1024;
+const MAX_FLOORS = 24;
+const MAX_ENTITIES_PER_FLOOR = 300;
+const MAX_FLOOR_SPAN_METRES = 2000;
+
 function parseFloor(raw: unknown, index: number): PolygonFloor {
   if (!isRecord(raw)) {
     throw new Error(`Floor #${index + 1} must be an object.`);
@@ -454,11 +459,27 @@ function parseFloor(raw: unknown, index: number): PolygonFloor {
   if (typeof raw.id !== 'string' || !raw.id.trim()) {
     throw new Error(`Floor #${index + 1} is missing a valid id.`);
   }
-  const floorId = raw.id.trim();
-  const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : `Floor ${index + 1}`;
+  const floorId = raw.id.trim().slice(0, 80);
+  const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 120) : `Floor ${index + 1}`;
   const level = typeof raw.level === 'number' && Number.isFinite(raw.level) ? raw.level : index + 1;
-  if (typeof raw.width !== 'number' || raw.width <= 0 || typeof raw.depth !== 'number' || raw.depth <= 0) {
-    throw new Error(`Floor "${floorId}" must have positive numeric width and depth.`);
+  if (
+    typeof raw.width !== 'number' ||
+    !Number.isFinite(raw.width) ||
+    raw.width <= 0 ||
+    raw.width > MAX_FLOOR_SPAN_METRES ||
+    typeof raw.depth !== 'number' ||
+    !Number.isFinite(raw.depth) ||
+    raw.depth <= 0 ||
+    raw.depth > MAX_FLOOR_SPAN_METRES
+  ) {
+    throw new Error(`Floor "${floorId}" must have finite width and depth between 1m and ${MAX_FLOOR_SPAN_METRES}m.`);
+  }
+  if (
+    (Array.isArray(raw.stores) && raw.stores.length > MAX_ENTITIES_PER_FLOOR) ||
+    (Array.isArray(raw.checkpoints) && raw.checkpoints.length > MAX_ENTITIES_PER_FLOOR) ||
+    (Array.isArray(raw.connectors) && raw.connectors.length > MAX_ENTITIES_PER_FLOOR)
+  ) {
+    throw new Error(`Floor "${floorId}" exceeds the ${MAX_ENTITIES_PER_FLOOR}-entity safety limit.`);
   }
   const boundary = parsePolygon(raw.boundary, `Floor "${floorId}" boundary`);
   const stores = Array.isArray(raw.stores)
@@ -489,6 +510,13 @@ export type ParseMallResult =
   | { ok: false; error: string };
 
 export function parseMallLayout(jsonText: string): ParseMallResult {
+  if (typeof jsonText !== 'string' || jsonText.length > MAX_LAYOUT_JSON_BYTES ||
+      new TextEncoder().encode(jsonText).byteLength > MAX_LAYOUT_JSON_BYTES) {
+    return {
+      ok: false,
+      error: `Layout JSON exceeds maximum allowed size (${Math.round(MAX_LAYOUT_JSON_BYTES / 1024)} KB).`,
+    };
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(jsonText);
@@ -512,10 +540,13 @@ export function parseMallLayout(jsonText: string): ParseMallResult {
     if (!Array.isArray(raw.floors) || raw.floors.length === 0) {
       throw new Error('Mall layout must contain a non-empty "floors" array.');
     }
+    if (raw.floors.length > MAX_FLOORS) {
+      throw new Error(`Mall layout cannot exceed ${MAX_FLOORS} floors.`);
+    }
 
     const mall: PolygonMall = {
-      id: raw.id.trim(),
-      name: raw.name.trim(),
+      id: raw.id.trim().slice(0, 80),
+      name: raw.name.trim().slice(0, 140),
       floors: raw.floors.map((floor, index) => parseFloor(floor, index)),
     };
 

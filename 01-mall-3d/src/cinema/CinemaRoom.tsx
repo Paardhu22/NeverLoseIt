@@ -107,13 +107,19 @@ export function CinemaRoom({
   const exitTex = useMemo(() => createExitTexture(), []);
   const wallTex = useMemo(() => createAcousticWallTexture(), []);
 
-  // Lightweight procedural animated movie canvas (or optional videoUrl texture)
+  // Lightweight procedural animated movie canvas (or optional validated videoUrl texture)
   const screenMedia = useMemo(() => {
     if (typeof document === 'undefined') return null;
 
-    if (videoUrl) {
+    const safeVideoUrl =
+      typeof videoUrl === 'string' &&
+      (/^https?:\/\//i.test(videoUrl) || /^blob:/i.test(videoUrl) || videoUrl.startsWith('/'))
+        ? videoUrl
+        : undefined;
+
+    if (safeVideoUrl) {
       const video = document.createElement('video');
-      video.src = videoUrl;
+      video.src = safeVideoUrl;
       video.crossOrigin = 'anonymous';
       video.loop = true;
       video.muted = true;
@@ -150,6 +156,11 @@ export function CinemaRoom({
 
   useEffect(() => {
     return () => {
+      if (screenMedia?.kind === 'video') {
+        screenMedia.video.pause();
+        screenMedia.video.removeAttribute('src');
+        screenMedia.video.load();
+      }
       screenMedia?.texture.dispose();
       screenGeo.dispose();
       maskingGeo.dispose();

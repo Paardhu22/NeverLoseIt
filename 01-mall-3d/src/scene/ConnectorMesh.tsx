@@ -1,10 +1,11 @@
 import { useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { MapHtml } from './MapHtml';
 import * as THREE from 'three';
 import type { Connector } from '@never-lose-it/recovery-logic';
 
 export type ConnectorMeshProps = {
+  reducedMotion?: boolean;
   connector: Connector;
   isSelected: boolean;
   isHovered: boolean;
@@ -26,6 +27,7 @@ const KIND_STYLE: Record<
 const ESC_STEP_COUNT = 7;
 
 export function ConnectorMesh({
+  reducedMotion = false,
   connector,
   isSelected,
   isHovered,
@@ -46,7 +48,7 @@ export function ConnectorMesh({
       : style.color;
 
   useFrame((state) => {
-    const t = state.clock.elapsedTime;
+    const t = reducedMotion ? 0 : state.clock.elapsedTime;
 
     // Smooth panoramic glass elevator cab glide
     if (liftCabRef.current && connector.kind === 'lift') {
@@ -310,7 +312,7 @@ export function ConnectorMesh({
 
       {/* Clean frosted label badge when hovered, selected, or active in route */}
       {showExpandedLabel && (
-        <Html
+        <MapHtml
           position={[0, connector.kind === 'lift' ? 4.25 : 2.75, 0]}
           center
           style={{ pointerEvents: 'none' }}
@@ -344,7 +346,7 @@ export function ConnectorMesh({
               </span>
             )}
           </div>
-        </Html>
+        </MapHtml>
       )}
     </group>
   );

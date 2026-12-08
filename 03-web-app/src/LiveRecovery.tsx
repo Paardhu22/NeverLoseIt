@@ -4,10 +4,11 @@ import {api, eventAiMode, post, type ClaimSession, type Health} from './api';
 import {categories, categoryLabels} from './ui';
 import {ItemArt} from './ItemArt';
 
-export function AiBadge({mode,health,connected,busy,events=[]}:{mode?:AiMode;health?:Health;connected:boolean;busy?:boolean;events?:AgentEvent[]}) {
+export function AiBadge({mode,health,connected,busy,events=[],demo=true}:{mode?:AiMode;health?:Health;connected:boolean;busy?:boolean;events?:AgentEvent[];demo?:boolean}) {
   const actual=busy || events.length ? eventAiMode(events) : mode;
-  const label=!connected ? 'Offline demo' : !busy && events.at(-1)?.type === 'failed' ? 'Investigation interrupted' : busy && actual === 'none' ? 'Agents running' : actual === 'live' ? 'Live Gemini' : actual === 'mixed' ? 'Mixed AI · fallback' : actual === 'mock' || (!actual && health?.ai.mode === 'mock') ? 'Demo AI (mock)' : actual === 'none' ? 'Rules only' : 'Gemini configured';
-  return <span className={`ai-badge ai-${!connected ? 'offline' : actual ?? 'ready'}`} title={health?.ai.model ?? label}>{label}</span>;
+  const label=!connected ? (demo ? 'Offline demo' : 'Service unavailable') : !busy && events.at(-1)?.type === 'failed' ? 'Investigation interrupted' : busy && actual === 'none' ? 'Agents running' : actual === 'live' ? 'Live Gemini' : actual === 'mixed' ? 'Mixed AI · fallback' : actual === 'mock' || (!actual && health?.ai.mode === 'mock') ? 'Demo AI (mock)' : actual === 'none' ? 'Rules only' : 'Gemini configured';
+  const compact=!connected ? 'Offline' : busy ? 'Running' : label === 'Investigation interrupted' ? 'Interrupted' : actual === 'live' ? 'Live' : actual === 'mixed' ? 'Mixed' : actual === 'mock' || health?.ai.mode === 'mock' ? 'Demo' : actual === 'none' ? 'Rules' : 'AI ready';
+  return <span className={`ai-badge ai-${!connected ? 'offline' : actual ?? 'ready'}`} title={`${label}${health?.ai.model ? ` · ${health.ai.model}` : ''}`}><span className="ai-label-full">{label}</span><span className="ai-label-compact" aria-hidden="true">{compact}</span></span>;
 }
 const agentNames:Record<string,string>={coordinator:'Recovery',visual:'Photo analysis',matching:'Item matching',verification:'Ownership check'};
 export function AgentActivity({events,busy,error}:{events:AgentEvent[];busy:boolean;error?:string}) {
@@ -27,7 +28,7 @@ export function AgentActivity({events,busy,error}:{events:AgentEvent[];busy:bool
   </section>;
 }
 
-export function LiveReportForm({mall,initialFloorId,initialStoreId,initialCheckpointId,locationContext,claimantRef,busy,onSubmit}:{mall:Mall;initialFloorId:string;initialStoreId?:string;initialCheckpointId?:string;locationContext?:string;claimantRef:string;busy:boolean;onSubmit:(kind:'lost'|'found',form:FormData)=>Promise<void>}) {
+export function LiveReportForm({demo=true,allowFound=true,mall,initialFloorId,initialStoreId,initialCheckpointId,locationContext,claimantRef,busy,onSubmit}:{demo?:boolean;allowFound?:boolean;mall:Mall;initialFloorId:string;initialStoreId?:string;initialCheckpointId?:string;locationContext?:string;claimantRef:string;busy:boolean;onSubmit:(kind:'lost'|'found',form:FormData)=>Promise<void>}) {
   const [kind,setKind]=useState<'lost'|'found'>('lost');
   const [floorId,setFloorId]=useState(initialFloorId);
   const [storeId,setStoreId]=useState(initialStoreId ?? '');
@@ -49,7 +50,7 @@ export function LiveReportForm({mall,initialFloorId,initialStoreId,initialCheckp
     const form=new FormData(event.currentTarget);
     if(selectedLocation) {const suffix=` · ${selectedLocation}`;form.set('description',`${String(form.get('description') ?? '').slice(0,500-suffix.length)}${suffix}`);}
     if (form.get('category') === 'auto' && !file) {setError('Attach an image for automatic category detection, or choose a category.');return;}
-    if (file && (file.size > 10*1024*1024 || !['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))) {setError('Choose a JPEG, PNG, WebP or GIF up to 10 MB.');return;}
+    if (file && (file.size > 6*1024*1024 || !['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))) {setError('Choose a JPEG, PNG, WebP or GIF up to 6 MiB.');return;}
     const time=String(form.get(kind === 'lost' ? 'lastSeenAt' : 'foundAt') ?? '');
     if(time) {const date=new Date(time);if(!Number.isFinite(date.getTime()) || date.getTime()>Date.now()+60_000) {setError('Choose a valid time in the past.');return;}form.set(kind === 'lost' ? 'lastSeenAt' : 'foundAt',date.toISOString());}
     if (file) form.set('image',file); else form.delete('image');
@@ -64,12 +65,12 @@ export function LiveReportForm({mall,initialFloorId,initialStoreId,initialCheckp
     try {await onSubmit(kind,form);} catch(error) {setError((error as Error).message);}
   }
   return <form className="report-form live-intake" onSubmit={submit}>
-    <div className="browse-tabs"><button type="button" disabled={busy} aria-pressed={kind === 'lost'} onClick={()=>setKind('lost')}>I lost something</button><button type="button" disabled={busy} aria-pressed={kind === 'found'} onClick={()=>setKind('found')}>I found something</button></div>
-    <p className="modal-description">Synthetic demo · Your report goes to the recovery server. Live photo analysis uses Gemini. Photos are not published in inventory.</p>
+    <div className="browse-tabs"><button type="button" disabled={busy} aria-pressed={kind === 'lost'} onClick={()=>setKind('lost')}>I lost something</button>{allowFound && <button type="button" disabled={busy} aria-pressed={kind === 'found'} onClick={()=>setKind('found')}>I found something</button>}</div>
+    <p className="modal-description">{demo && 'Synthetic demo · '}Your report goes to the recovery server. Live photo analysis uses Gemini. Photos are not published in inventory.</p>
     {selectedLocation && <p className="selected-interior-location">{selectedLocation}</p>}
     <fieldset disabled={busy} hidden={busy} className="intake-fields">
       <label>Item photo (optional)<input ref={imageInput} type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event=>{const image=event.target.files?.[0];setFile(image);if(!categoryChosen.current)setCategory(image ? 'auto' : 'bags');setError('');}}/></label>
-      {preview && <div className="upload-preview"><img src={preview} alt="Your selected demo upload"/><button type="button" className="text-link" onClick={()=>{setFile(undefined);if(imageInput.current) imageInput.current.value='';if(category === 'auto')setCategory('bags');}}>Remove photo</button></div>}
+      {preview && <div className="upload-preview"><img src={preview} alt="Selected item photo"/><button type="button" className="text-link" onClick={()=>{setFile(undefined);if(imageInput.current) imageInput.current.value='';if(category === 'auto')setCategory('bags');}}>Remove photo</button></div>}
       <label>Category<select name="category" value={category} onChange={event=>{setCategory(event.target.value);categoryChosen.current=true;}}><option value="auto" disabled={!file}>Detect from photo</option>{categories.map(category=><option key={category} value={category}>{categoryLabels[category]}</option>)}</select></label>
       {kind === 'found' && <label>Item name (optional)<input name="title" maxLength={80} placeholder="For example, navy backpack"/></label>}
       <label>{kind === 'lost' ? 'Describe your item' : 'Public description'}<textarea name="description" required={kind === 'lost'} minLength={kind === 'lost' ? 8 : undefined} maxLength={500} rows={3} placeholder="General colour, material and item type. Keep identifying clues private."/></label>
@@ -81,28 +82,36 @@ export function LiveReportForm({mall,initialFloorId,initialStoreId,initialCheckp
     </fieldset>
     {error && <p className="form-error" role="alert">{error}</p>}
     <button className="primary-button full-width" disabled={busy} type="submit">{busy ? 'Agents processing…' : kind === 'lost' ? 'Submit lost report' : 'Submit found item'}</button>
-    <p className="quiet-note">Use invented item details and photos. Keep IDs, passwords and identifying clues private.</p>
+    <p className="quiet-note">{demo && "Use invented item details and photos. "}Keep IDs, passwords and identifying clues private.</p>
   </form>;
 }
 
-export function LiveClaim({item,initial,claimantRef,reportId,checkpointName,onChanged}:{item:FoundItem;initial?:ClaimSession;claimantRef:string;reportId?:string;checkpointName?:string;onChanged:()=>void}) {
+export function LiveClaim({demo=true,item,initial,claimantRef,reportId,checkpointName,onChanged}:{demo?:boolean;item:FoundItem;initial?:ClaimSession;claimantRef:string;reportId?:string;checkpointName?:string;onChanged:()=>void}) {
   const [session,setSession]=useState<ClaimSession|undefined>(initial);
+  const [checking,setChecking]=useState(Boolean(initial));
+  const acting=useRef(false);
+  useEffect(()=>{
+    if(!initial)return;
+    const controller=new AbortController();setChecking(true);
+    api<ClaimSession>(`/claims/${encodeURIComponent(initial.claim.id)}`,{signal:controller.signal}).then(next=>{if(!controller.signal.aborted)setSession(next);}).catch(error=>{if(!controller.signal.aborted){setSession({claim:initial.claim});setError((error as Error).message);}}).finally(()=>{if(!controller.signal.aborted)setChecking(false);});
+    return ()=>controller.abort();
+  },[initial?.claim.id]);
   const [answers,setAnswers]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   useEffect(()=>{
-    if(!session || !['under-review','approved'].includes(session.claim.status) || busy) return;
+    if(!session || !['under-review','approved'].includes(session.claim.status) || busy || checking) return;
     const controller=new AbortController();
     const timer=window.setInterval(()=>{
       if(document.visibilityState === 'hidden')return;
       api<ClaimSession>(`/claims/${encodeURIComponent(session.claim.id)}`,{signal:controller.signal}).then(next=>{if(!controller.signal.aborted)setSession(next);}).catch(()=>{ /* Manual refresh remains available after a transient failure. */ });
     },8000);
     return ()=>{window.clearInterval(timer);controller.abort();};
-  },[session?.claim.id,session?.claim.status,busy]);
+  },[session?.claim.id,session?.claim.status,busy,checking]);
   const statusLabels:Record<string,string>={challenge:'Confirm it is yours', 'under-review':'Staff are reviewing your claim',approved:'Ready for collection','handed-over':'Reunited with your item',rejected:'Claim not approved',locked:'Please speak with staff',expired:'Claim expired',cancelled:'Claim cancelled'};
   async function act(operation:()=>Promise<ClaimSession>) {
-    setBusy(true);setError('');
-    try {const next=await operation();setSession(next);setAnswers({});onChanged();} catch(error) {setError((error as Error).message);} finally {setBusy(false);}
+    if(acting.current)return;acting.current=true;setBusy(true);setError('');
+    try {const next=await operation();setSession(next);setAnswers({});onChanged();} catch(error) {setError((error as Error).message);} finally {acting.current=false;setBusy(false);}
   }
   async function submit(event:FormEvent) {
     event.preventDefault();if(!session) return;
@@ -114,33 +123,37 @@ export function LiveClaim({item,initial,claimantRef,reportId,checkpointName,onCh
   }
   const refresh=()=>act(()=>api<ClaimSession>(`/claims/${encodeURIComponent(session!.claim.id)}`));
   return <div className="live-claim"><div className="recovery-item-preview"><ItemArt item={item}/><span>{item.title}</span></div>
-    <p className="modal-description">Answers are checked on the server. Expected answers and private item records are never downloaded. Use synthetic demo answers only.</p>
+    {item.description && <p className="claim-item-description">{item.description}</p>}
+    <p className="modal-description">Answers are checked on the server. Expected answers and private item records are never downloaded.{demo && ' Use synthetic demo answers only.'}</p>
     {!session ? <button className="primary-button full-width" disabled={busy} onClick={()=>act(()=>post<ClaimSession>('/claims',{itemId:item.id,claimantRef,reportId}))}>{busy ? 'Starting…' : 'Start confidential verification'}</button> : <>
       <div className="claim-state"><strong>{statusLabels[session.claim.status] ?? session.claim.status.replaceAll('-',' ')}</strong><p>{session.claim.message}</p><small>{session.claim.status === 'challenge' ? `${session.claim.attemptsRemaining} attempts remaining` : `Claim ${session.claim.id}`}</small></div>
-      {session.claim.status === 'challenge' && session.prompts?.length ? <form className="report-form" onSubmit={submit}>{session.prompts.map(prompt=><label key={prompt.id}>{prompt.prompt}<input type="password" autoComplete="new-password" required maxLength={200} value={answers[prompt.id] ?? ''} disabled={busy} onChange={event=>setAnswers(previous=>({...previous,[prompt.id]:event.target.value}))}/></label>)}<button className="primary-button full-width" disabled={busy}>{busy ? 'Checking…' : 'Submit confidential answers'}</button></form> : null}
+      {checking && <p className="claim-follow" role="status">Checking the latest claim status…</p>}
+      {!checking && session.claim.status === 'challenge' && session.prompts?.length ? <form className="report-form" onSubmit={submit}>{session.prompts.map(prompt=><label key={prompt.id}>{prompt.prompt}<input type="password" autoComplete="new-password" required maxLength={200} value={answers[prompt.id] ?? ''} disabled={busy} onChange={event=>setAnswers(previous=>({...previous,[prompt.id]:event.target.value}))}/></label>)}<button className="primary-button full-width" disabled={busy}>{busy ? 'Checking…' : 'Submit confidential answers'}</button></form> : null}
       {checkpointName && ['under-review','approved','handed-over'].includes(session.claim.status) && <p className="claim-location">{session.claim.status === 'handed-over' ? 'Collected at' : 'Collection point'}: {checkpointName}</p>}
       {['under-review','approved'].includes(session.claim.status) && <p className="claim-follow">Status updates automatically while this window is open.</p>}
-      {session.claim.status !== 'handed-over' && <button className="secondary-button full-width" disabled={busy} onClick={refresh}>Refresh claim status</button>}
+      {session.claim.status !== 'handed-over' && <button className="secondary-button full-width" disabled={busy || checking} onClick={refresh}>Refresh claim status</button>}
     </>}{error && <p className="form-error" role="alert">{error}</p>}
   </div>;
 }
 
-export function RunResults({runs,onSelect,onVerify}:{runs:CoordinatorResult[];onSelect:(item:FoundItem,route?:MallRoute,storeId?:string)=>void;onVerify:(item:FoundItem,session?:ClaimSession,reportId?:string)=>void}) {
+export function RunResults({runs,mall,onSelect,onVerify}:{mall?:Mall;runs:CoordinatorResult[];onSelect:(item:FoundItem,route?:MallRoute,storeId?:string)=>void;onVerify:(item:FoundItem,session?:ClaimSession,reportId?:string)=>void}) {
+  const checkpointName=(id:string)=>mall?.floors.flatMap(floor=>floor.checkpoints).find(point=>point.id === id)?.name ?? id;
+  const floorName=(id:string)=>mall?.floors.find(floor=>floor.id === id)?.label ?? id;
   if (!runs.length) return <p className="modal-description">Submitted reports and agent results from this tab appear here.</p>;
   return <div className="run-results">{runs.map(run=><section className="run-result" key={run.runId}><div className="run-heading"><h3>{run.report?.description ?? run.item?.title ?? 'Recovery report'}</h3><AiBadge connected mode={run.aiMode}/></div>
     {run.visual && <p className="modal-description">Photo analysis: {run.visual.publicDescription} <span className="source-label">{run.visual.source === 'gemini' ? 'Live Gemini' : 'Demo AI (mock)'}</span></p>}
     {run.warnings.map((warning,index)=><p className="form-error" key={index}>{warning}</p>)}
-    {run.plan && <><p className="match-disclaimer">{run.plan.disclaimer}</p>{!run.plan.candidates.length && <p className="modal-description">No suitable item found yet. {run.tasks.length ? 'A staff task has been created.' : 'Try a more detailed report.'}</p>}{run.plan.candidates.map(candidate=>{
+    {run.plan && <><p className="match-disclaimer">{run.plan.disclaimer}</p>{!run.plan.candidates.length && <p className="modal-description">No suitable item found yet. {run.tasks.length ? 'A staff task has been created.' : 'Try a more detailed report.'}</p>}{run.plan.candidates.map((candidate,index)=>{
       const explanation=run.explanations.find(value=>value.itemId === candidate.item.id);
-      return <article className="match-result" key={candidate.item.id}><div className="match-title"><h4>{candidate.item.title}</h4><span>{Math.round(candidate.match.score*100)}% ranking score</span></div><p>{candidate.checkpoint.name} · {candidate.checkpoint.floorId.toUpperCase()}</p>
-        <ul>{candidate.match.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul>
+      return <article className="match-result" key={candidate.item.id}><div className="match-title"><h4><span className="match-rank">{index+1}</span>{candidate.item.title}</h4><span>{Math.round(candidate.match.score*100)}% ranking score</span></div><p>{candidate.checkpoint.name} · {floorName(candidate.checkpoint.floorId)}</p>
+        <details className="match-evidence" open={index === 0}><summary>Why this item matched</summary><ul>{candidate.match.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul>
         {explanation && <div className="evidence-explanation"><span className="source-label">{explanation.source === 'gemini' ? 'Live Gemini explanation' : 'Demo AI (mock) explanation'}</span><p>{explanation.summary}</p>{explanation.strongestEvidence.map((evidence,index)=><p key={index}>{evidence}</p>)}{explanation.concerns.map((concern,index)=><p className="evidence-caution" key={index}>{concern}</p>)}</div>}
-        {candidate.match.cautions.map((caution,index)=><p className="evidence-caution" key={index}>{caution}</p>)}
+        {candidate.match.cautions.map((caution,index)=><p className="evidence-caution" key={index}>{caution}</p>)}</details>
         <div className="action-row"><button className="secondary-button" onClick={()=>onSelect(candidate.item,candidate.route,run.report?.lastSeenStoreId)}>View item & directions</button><button className="primary-button" onClick={()=>onVerify(candidate.item,run.verification?.claim.itemId === candidate.item.id ? run.verification : undefined,run.report?.id)}>Verify ownership</button></div>
       </article>;
     })}</>}
-    {run.item && <><p className="modal-description">Found item submitted at {run.item.checkpointId}. {run.potentialOwners.length} possible reporter matches.</p><button className="secondary-button" onClick={()=>onSelect(run.item!)}>Open checkpoint</button></>}
-    {run.recommendedCheckpoints.length > 0 && <p className="quiet-note">Suggested recovery points: {run.recommendedCheckpoints.map(point=>point.checkpointId).join(', ')}</p>}
+    {run.item && <><p className="modal-description">Found item submitted at {checkpointName(run.item.checkpointId)}. {run.potentialOwners.length} possible reporter matches.</p><button className="secondary-button" onClick={()=>onSelect(run.item!)}>Open checkpoint</button></>}
+    {run.recommendedCheckpoints.length > 0 && <p className="quiet-note">Suggested recovery points: {run.recommendedCheckpoints.map(point=>checkpointName(point.checkpointId)).join(', ')}</p>}
     {run.tasks.length > 0 && <p className="quiet-note">Staff tasks: {run.tasks.map(task=>task.title).join(' · ')}</p>}
   </section>)}</div>;
 }

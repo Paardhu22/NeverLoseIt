@@ -111,7 +111,7 @@ export function Floor1Interiors({
         <ModelAsset
           key={prop.id}
           id={prop.asset}
-          position={[prop.x, prop.y ?? 0.06, prop.z]}
+          position={[prop.x, prop.y ?? 0.091, prop.z]}
           rotationY={prop.rotationY ?? 0}
           scale={prop.scale ?? 1}
           tint={prop.tint}

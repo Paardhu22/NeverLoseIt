@@ -20,6 +20,50 @@ const {StaffDesk} = await import(pathToFileURL(resolve(temporary,'StaffDesk.mjs'
 const {App} = await import(pathToFileURL(resolve(temporary,'App.mjs')));
 const {ReportForm, RecoveryFlow} = await import(pathToFileURL(resolve(temporary,'workflows.mjs')));
 
+test('production requests and stream tickets use the configured HTTPS API origin', async () => {
+  const origin='https://recovery-test.ngrok-free.dev';
+  const output=resolve(temporary,'production-api.mjs');
+  await build({entryPoints:[resolve(workspace,'src/api.ts')],outfile:output,bundle:true,platform:'node',format:'esm',
+    define:{'import.meta.env':JSON.stringify({VITE_API_BASE_URL:origin+'/api/',DEV:false})}});
+  const production=await import(pathToFileURL(output));
+  const oldFetch=globalThis.fetch;
+  try {
+    globalThis.fetch=async(url,options)=>{
+      assert.equal(url,origin+'/api/staff/images/item-1');
+      assert.equal(options.redirect,'error');
+      assert.equal(options.headers.get('ngrok-skip-browser-warning'),'1');
+      assert.equal(options.headers.get('authorization'),'Bearer synthetic-test-token');
+      return new Response('synthetic image');
+    };
+    assert.equal(await (await production.apiFetch('/staff/images/item-1',{
+      headers:{Authorization:'Bearer synthetic-test-token'}
+    })).text(),'synthetic image');
+    assert.equal(production.apiUrl('/runs/run-1/events?ticket='+encodeURIComponent('token/+')),origin+'/api/runs/run-1/events?ticket=token%2F%2B');
+    assert.equal(client.apiUrl('/health'),'/api/health');
+    const event={runId:'run-test',seq:1,agent:'visual',type:'completed',source:'mock'};
+    const received=[];
+    const seen=[];
+    let streamFinished;
+    const streamed=new Promise(resolve=>{streamFinished=resolve;});
+    globalThis.fetch=async(url,options)=>{
+      seen.push(new URL(url).pathname);
+      if(url.endsWith('/api/runs'))return Response.json({ok:true,value:{ticket:'token/+'}});
+      if(url.includes('/events?')){
+        assert.equal(new URL(url).searchParams.get('ticket'),'token/+');
+        assert.equal(new Headers(options.headers).get('ngrok-skip-browser-warning'),'1');
+        assert.equal(new Headers(options.headers).get('authorization'),null);
+        return new Response(`event: agent\ndata: ${JSON.stringify(event)}\n\nevent: end\ndata: {}\n\n`,{headers:{'content-type':'text/event-stream'}});
+      }
+      assert.ok(options.body instanceof FormData);
+      await streamed;
+      return Response.json({ok:true,value:{events:[event]}});
+    };
+    await production.submitWithEvents('lost',new FormData(),events=>{received.push(...events);streamFinished();});
+    assert.deepEqual(seen.map(path=>path.replace(/runs\/[^/]+\/events/,'runs/:id/events')),['/api/runs','/api/runs/:id/events','/api/lost-reports']);
+    assert.deepEqual(production.mergeEvents([],received),[event]);
+  } finally {globalThis.fetch=oldFetch;}
+});
+
 test('canonical mall preserves store counts and valid inventory checkpoint IDs', () => {
   assert.deepEqual(mall.floors.map(f => f.stores.length),[15,15,15,3]);
   assert.deepEqual(mall.floors.map(f => f.checkpoints.length),[3,3,3,2]);
@@ -150,6 +194,7 @@ test('multipart reports open SSE before POST, replay events once, and close the 
   globalThis.EventSource=Stream; globalThis.window={setTimeout,clearTimeout};
   const event={runId:'run-test',seq:1,agent:'visual',type:'completed',source:'gemini',message:'Public description ready.'};
   globalThis.fetch=async(url,options)=>{
+    if(url==='/api/runs')return Response.json({ok:true,value:{ticket:'synthetic-ticket'}});
     calls.push(['post',url]);
     assert.ok(options.body instanceof FormData);
     assert.equal(options.headers.get('content-type'),null);
@@ -163,7 +208,7 @@ test('multipart reports open SSE before POST, replay events once, and close the 
       collected=[];const form=new FormData();form.set('description','Synthetic dark bag');form.set('image',new Blob(['synthetic image'],{type:'image/png'}),'synthetic.png');
       const result=await client.submitWithEvents(kind,form,incoming=>{collected=client.mergeEvents(collected,incoming);});
       assert.equal(result.aiMode,'live');assert.equal(collected.length,1);assert.ok(instance.closed);
-      assert.equal(calls.at(-2)[0],'stream');assert.deepEqual(calls.at(-1),['post',kind === 'lost' ? '/api/lost-reports' : '/api/found-items']);
+      assert.match(calls.at(-2)[1],/events\?ticket=synthetic-ticket$/);assert.equal(calls.at(-2)[0],'stream');assert.deepEqual(calls.at(-1),['post',kind === 'lost' ? '/api/lost-reports' : '/api/found-items']);
     }
   } finally {globalThis.fetch=oldFetch;globalThis.EventSource=oldSource;globalThis.window=oldWindow;}
 });
@@ -188,7 +233,7 @@ test('live intake, confidential verification and staff controls render without s
   const intake=renderToString(createElement(live.LiveReportForm,{mall,initialFloorId:'f3',initialStoreId:'rare-rabbit',claimantRef:'visitor-test',busy:false,onSubmit:async()=>{}}));
   assert.match(intake,/I found something/);assert.match(intake,/type="file"/);assert.match(intake,/multipart|Submit lost report/);assert.match(intake,/not published/);
   const claim=renderToString(createElement(live.LiveClaim,{item:recovery.demoItems[0],claimantRef:'visitor-test',onChanged:()=>{},initial:{claim:{id:'claim-demo',itemId:'demo-01',status:'challenge',message:'Use invented evidence.',attemptsRemaining:3,expiresAt:'2027-01-01'},prompts:[{id:'q',prompt:'Synthetic ownership question?',kind:'text'}]}}));
-  assert.match(claim,/Synthetic ownership question/);assert.match(claim,/type="password"/);assert.doesNotMatch(claim,/value="synthetic response"/);
+  assert.match(claim,/Checking the latest claim status/);assert.doesNotMatch(claim,/Synthetic ownership question|type="password"/);assert.doesNotMatch(claim,/value="synthetic response"/);
   const desk=renderToString(createElement(StaffDesk,{connected:true,onChanged:()=>{}}));
   assert.match(desk,/Recovery desk/);assert.match(desk,/Demo staff access/);
 });

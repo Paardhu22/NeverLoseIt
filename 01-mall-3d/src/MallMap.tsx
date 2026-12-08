@@ -1,14 +1,16 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react';
 import type { Mall, MallRoute } from '@never-lose-it/recovery-logic';
 import { FallbackFloorSvg, WebGLErrorBoundary } from './FallbackFloorSvg';
 import type { CameraViewMode } from './scene/CameraRig';
-import { MallScene } from './scene/MallScene';
+import { usePrefersReducedMotion } from './scene/usePrefersReducedMotion';
+
+const MallCanvas = lazy(() => import('./scene/MallCanvas'));
 
 export type MallMapProps = {
   mall: Mall;
   floorId: string;
   selectedStoreId?: string;
+  raiseStoreFocus?: boolean;
   selectedCheckpointId?: string;
   route?: MallRoute;
   onStoreSelect: (id: string) => void;
@@ -44,6 +46,7 @@ export function MallMap({
   mall,
   floorId,
   selectedStoreId,
+  raiseStoreFocus,
   selectedCheckpointId,
   route,
   onStoreSelect,
@@ -64,6 +67,7 @@ export function MallMap({
   const [webglAvailable, setWebglAvailable] = useState<boolean>(() =>
     detectWebGLSupport(),
   );
+  const reducedMotion = usePrefersReducedMotion();
 
   const floor = useMemo(
     () => mall.floors.find((f) => f.id === floorId),
@@ -110,10 +114,12 @@ export function MallMap({
   );
 
   const hudButtonStyle = (active = false): CSSProperties => ({
-    background: active ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 22, 28, 0.82)',
-    color: active ? '#0f172a' : '#e2e8f0',
-    border: `1px solid ${active ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.14)'}`,
+    background: active ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 22, 28, 0.86)',
+    color: active ? '#0f172a' : '#f1f5f9',
+    border: `1px solid ${active ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.2)'}`,
     borderRadius: 8,
+    minWidth: 32,
+    minHeight: 32,
     padding: '6px 10px',
     fontSize: 12,
     fontWeight: 600,
@@ -121,6 +127,13 @@ export function MallMap({
     lineHeight: 1.1,
     backdropFilter: 'blur(8px)',
   });
+
+  const selectedStoreName = selectedStoreId
+    ? floor.stores.find((s) => s.id === selectedStoreId)?.name
+    : undefined;
+  const selectedCheckpointName = selectedCheckpointId
+    ? floor.checkpoints.find((c) => c.id === selectedCheckpointId)?.name
+    : undefined;
 
   return (
     <section
@@ -140,43 +153,42 @@ export function MallMap({
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
       }}
     >
+      {/* Screen-reader live region announcing floor & selection changes without visual HUD clutter */}
+      <div
+        role="status"
+        aria-live="polite"
+        style={{
+          position: 'absolute',
+          width: 1,
+          height: 1,
+          padding: 0,
+          margin: -1,
+          overflow: 'hidden',
+          clip: 'rect(0, 0, 0, 0)',
+          whiteSpace: 'nowrap',
+          border: 0,
+        }}
+      >
+        {`${floor.label}${selectedStoreName ? `, selected store ${selectedStoreName}` : ''}${selectedCheckpointName ? `, selected checkpoint ${selectedCheckpointName}` : ''}`}
+      </div>
+
       {/* Architectural miniature floating on pure #000000 canvas */}
       {webglAvailable ? (
         <WebGLErrorBoundary fallback={fallbackView}>
-          <Canvas
-            orthographic
-            shadows
-            dpr={[1, 2]}
-            style={{ width: '100%', height: '100%', display: 'block', background: '#000000' }}
-            camera={{
-              near: -200,
-              far: 500,
-              zoom: 6,
-              position: [floor.width / 2 + 18, 110, floor.depth / 2 + 64],
-            }}
-            gl={{ antialias: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => {
-              gl.setClearColor('#000000', 1);
-              gl.domElement.addEventListener(
-                'webglcontextlost',
-                (event) => {
-                  event.preventDefault();
-                  setWebglAvailable(false);
-                },
-                false,
-              );
-            }}
-          >
-            <MallScene
+          <Suspense fallback={fallbackView}>
+            <MallCanvas
+              onContextLost={()=>setWebglAvailable(false)}
               mall={mall}
               floor={floor}
               selectedStoreId={selectedStoreId}
+              raiseStoreFocus={raiseStoreFocus}
               selectedCheckpointId={selectedCheckpointId}
               selectedConnectorId={selectedConnectorId}
               highlightedCheckpointIds={highlightedCheckpointIds}
               route={route}
-              routePlaying={true}
+              routePlaying={!reducedMotion}
               routeProgress={routeProgress}
+              reducedMotion={reducedMotion}
               showConnectors={showConnectors}
               showGrid={showGrid}
               viewMode={viewMode}
@@ -187,7 +199,7 @@ export function MallMap({
               onConnectorSelect={onConnectorSelect}
               onFloorRequest={onFloorRequest}
             />
-          </Canvas>
+          </Suspense>
         </WebGLErrorBoundary>
       ) : (
         fallbackView
@@ -214,7 +226,7 @@ export function MallMap({
           onClick={() => setViewMode('isometric')}
           style={hudButtonStyle(viewMode === 'isometric')}
         >
-          Iso
+          Isometric
         </button>
         <button
           type="button"

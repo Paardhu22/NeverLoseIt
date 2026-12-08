@@ -135,6 +135,23 @@ export function getStoreLabelTexture(
 }
 
 const totemTextureCache = new Map<string, THREE.CanvasTexture>();
+const MAX_TOTEM_CACHE = 32;
+
+function setBoundedTexture(
+  cache: Map<string, THREE.CanvasTexture>,
+  maxEntries: number,
+  key: string,
+  texture: THREE.CanvasTexture,
+): void {
+  if (cache.size >= maxEntries && !cache.has(key)) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.get(oldestKey)?.dispose();
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, texture);
+}
 
 export function getWayfindingTotemTexture(
   title: string,
@@ -176,11 +193,12 @@ export function getWayfindingTotemTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  totemTextureCache.set(key, tex);
+  setBoundedTexture(totemTextureCache, MAX_TOTEM_CACHE, key, tex);
   return tex;
 }
 
 const floorTextureCache = new Map<string, THREE.CanvasTexture>();
+const MAX_FLOOR_CACHE = 24;
 
 export type FloorPatternStyle = 'travertine' | 'gallery' | 'herringbone' | 'terrace';
 
@@ -326,6 +344,28 @@ export function getFloorGridTexture(
   texture.anisotropy = 4;
   texture.needsUpdate = true;
 
-  floorTextureCache.set(key, texture);
+  setBoundedTexture(floorTextureCache, MAX_FLOOR_CACHE, key, texture);
   return texture;
+}
+
+/** Explicitly disposes all cached procedural CanvasTextures to free GPU memory on teardown. */
+export function disposeSceneTextureCaches(): void {
+  for (const cache of [signTextureCache, totemTextureCache, floorTextureCache]) {
+    for (const tex of cache.values()) {
+      tex.dispose();
+    }
+    cache.clear();
+  }
+}
+
+export function getSceneTextureCacheStats(): {
+  signs: number;
+  totems: number;
+  floors: number;
+} {
+  return {
+    signs: signTextureCache.size,
+    totems: totemTextureCache.size,
+    floors: floorTextureCache.size,
+  };
 }
