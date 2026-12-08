@@ -2,18 +2,20 @@
 
 # Never Lose It
 
-**An indoor lost-and-found experience for shopping malls: find the place you lost something, see where the found item is waiting, get walked there across floors, and prove it is yours before you collect it.**
+**Lost something at the mall? Tell us what it looks like. We find which lost-property desk has it, walk you there, and make sure it goes back to the right person.**
 
-Software only. No beacons, no cameras, no tracking, no extra hardware.
+No beacons, no cameras, no tracking. Just a phone and a map.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
 ![Three.js](https://img.shields.io/badge/Three.js-r176-000000?logo=threedotjs&logoColor=white)
-![Gemini](https://img.shields.io/badge/Google%20Gemini-AI%20agents-8e75b2?logo=googlegemini&logoColor=white)
-![Node](https://img.shields.io/badge/Node-%E2%89%A5%2022.18-5fa04e?logo=nodedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/recovery%20engine%20tests-117%20passing%20with%20emulators-2ea44f)
+![Gemini](https://img.shields.io/badge/Google%20Gemini-vision%20%2B%20reasoning-8e75b2?logo=googlegemini&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-Auth%20%C2%B7%20Firestore%20%C2%B7%20Hosting-ffca28?logo=firebase&logoColor=black)
+![Tests](https://img.shields.io/badge/backend%20tests-117%20passing-2ea44f)
 
-<img src="docs/screenshots/explore-floor3.png" alt="Never Lose It: the interactive 3D map of Lexus Mall, Floor 3" width="100%">
+**[Open the app → neverloseit.web.app](https://neverloseit.web.app)**
+
+<img src="docs/screenshots/explore-floor3.png" alt="The 3D map of Lexus Mall, Floor 3, with lost-property desks marked" width="100%">
 
 </div>
 
@@ -21,207 +23,219 @@ Software only. No beacons, no cameras, no tracking, no extra hardware.
 
 ## Contents
 
-1. [What it is](#what-it-is)
-2. [The visitor journey](#the-visitor-journey)
-3. [A tour of the app](#a-tour-of-the-app)
-4. [How it works](#how-it-works)
-   - [System architecture](#system-architecture)
-   - [Routing across floors](#routing-across-floors)
-   - [The four AI agents](#the-four-ai-agents)
-   - [Ownership verification and handoff](#ownership-verification-and-handoff)
-   - [Data model](#data-model)
-   - [Polygon floorplans](#polygon-floorplans)
-   - [The 3D renderer and interiors](#the-3d-renderer-and-interiors)
-5. [Getting started](#getting-started)
-6. [HTTP API](#http-api)
-7. [Repository layout](#repository-layout)
-8. [Privacy, safety and honesty](#privacy-safety-and-honesty)
-9. [Verification status and known limits](#verification-status-and-known-limits)
-10. [Credits and licences](#credits-and-licences)
+1. [The problem](#the-problem)
+2. [What it does](#what-it-does)
+3. [Try it](#try-it)
+4. [A look around](#a-look-around)
+5. [Keeping people and their things safe](#keeping-people-and-their-things-safe)
+6. [Made for everyone](#made-for-everyone)
+7. [Light enough for an ordinary phone](#light-enough-for-an-ordinary-phone)
+8. [Built on Google](#built-on-google)
+9. [How it works](#how-it-works)
+10. [How the code is organised](#how-the-code-is-organised)
+11. [How we check it works](#how-we-check-it-works)
+12. [Run it yourself](#run-it-yourself)
+13. [HTTP API](#http-api)
+14. [What it does not do yet](#what-it-does-not-do-yet)
+15. [Credits](#credits)
 
 ---
 
-## What it is
+## The problem
 
-[Open Never Lose It](https://neverloseit.web.app). Choose **Explore without signing in** for the mall and synthetic demo. The hosted recovery API depends on the project machine and HTTPS tunnel being online. [Deployment record](docs/firebase-setup.md)
+Big malls have several lost-property desks spread over several floors. When you lose your phone you don't know which desk has it, how to get there, or how the desk will know it's really yours. Staff, on their side, have no easy way to match a worried visitor's description with the shelf of found items in front of them.
 
-Malls have lost-and-found desks, but nobody knows which one holds their phone, how to get there from where they are, or how the desk can be sure it hands the item to the right person. **Never Lose It** turns that into one guided flow on top of an interactive 3D map of a four-floor mall (the demo mall is the fictional **Lexus Mall**).
+## What it does
 
-A visitor can:
+Never Lose It turns that into one short, guided flow on top of a 3D map of the mall (the demo uses a fictional four-floor mall, **Lexus Mall**).
 
-- **Explore** the mall in 3D, switch floors, search any of its 48 stores, and see the 11 staffed recovery checkpoints.
-- **Report** something lost (optionally with a photo) or something found, and let a small team of AI agents analyse the photo, rank candidate items, explain the evidence and recommend where to go.
-- **Navigate** from the place they last had the item to the checkpoint holding it, with an animated route that changes floors by escalator, lift or stairs (with a step-free option).
-- **Prove ownership** by answering private questions that only the owner could answer. The expected answers never leave the server.
-- **Collect** the item after a member of staff reviews the claim and checks photo ID.
+1. **Tell us what you lost.** Add a photo and a sentence, and pick where you last had it.
+2. **We look for it.** Gemini reads the photo ("a black smartphone with a red sticker"). The app then compares your report with every found item at every desk, and tells you which one is most likely yours and why.
+3. **Prove it's yours.** You answer a couple of private questions that only the owner could answer. The right answers never leave the server.
+4. **Walk there.** An animated route takes you from where you are to the right desk, across floors by escalator, lift or stairs. There is a step-free option.
+5. **Collect it.** A member of staff checks the claim and your photo ID, and hands it over.
 
-Staff get a **Recovery desk** to pick up tasks, review claims and complete handoffs. A **Layout studio** lets anyone edit the mall (floor outlines, store polygons, entrances, checkpoints, connectors) and the routing updates instantly.
-
-> Lexus Mall is fictional. The guest demo uses synthetic data. Signed-in recovery uses Firebase Authentication and supports server-side Firestore persistence. See [Verification status and known limits](#verification-status-and-known-limits).
-
-## The visitor journey
+Staff get a **recovery desk** to log found items, review claims and complete handovers. A **layout studio** lets a mall redraw its floors, shops and desks, and routing updates straight away, so the same app can be used in a different mall.
 
 ```mermaid
 flowchart TD
-    A([Lost something]) --> B[Open the map and pick<br/>the store where it was last seen]
-    B --> C[Report it, with an optional photo]
-    C --> D{Agents rank the<br/>items at checkpoints}
-    D -->|Strong match| E[Ownership questions<br/>start automatically]
-    D -->|Possible match| F[Review the candidates<br/>and start verification]
-    D -->|No match yet| G[Staff search task created<br/>at the nearest checkpoint]
-    E --> H[Follow the animated route<br/>to the checkpoint]
+    A([Lost something]) --> B[Pick where you last had it]
+    B --> C[Report it, with a photo if you have one]
+    C --> D{Search every desk}
+    D -->|Strong match| E[Private questions start]
+    D -->|Possible match| F[Look at the matches,<br/>pick the one that is yours]
+    D -->|Nothing yet| G[Staff are asked to keep looking]
+    E --> H[Follow the route to the desk]
     F --> H
-    H --> I[Staff review the answers<br/>and check photo ID]
-    I -->|Approved| J([Item handed over])
-    I -->|Rejected or locked| K([Item released<br/>back to inventory])
+    H --> I[Staff check the answers and photo ID]
+    I -->|Approved| J([Item handed back])
+    I -->|Not approved| K([Item stays at the desk])
 ```
 
-## A tour of the app
+## Try it
 
-### Explore the mall in 3D
+**[neverloseit.web.app](https://neverloseit.web.app)**
 
-Every floor is a real polygon floorplan (not boxes on a grid). Pick a floor from the rail, search for a store, or tap a checkpoint. The camera can be isometric or top-down.
+- **Explore without signing in** to walk around the mall, open the cinema and food court, and play the built-in "lost near Rare Rabbit" route. This mode uses made-up items and works even if the server is offline.
+- **Sign in** to file a real report, see live photo analysis, get matches, answer the ownership questions and receive notifications. Reports and claims are saved, so they are still there after you reload or come back later.
 
-| Floor 3, isometric | Recovery points across all floors |
+The recovery server for the hosted app runs on the project machine behind an HTTPS tunnel. If it is offline, the app says so instead of pretending.
+
+<img src="docs/screenshots/sign-in.png" alt="Sign-in screen explaining the three steps: describe it, we search every desk, prove it is yours and walk there" width="100%">
+
+## A look around
+
+### Explore the mall
+
+Each floor is drawn from real outlines, not boxes on a grid. Pick a floor, search for a shop, or tap a desk to see what is waiting there.
+
+| Floor 3 | Lost-property desks on every floor |
 |:---:|:---:|
-| <img src="docs/screenshots/explore-floor3.png" alt="Floor 3 in isometric view" width="100%"> | <img src="docs/screenshots/recovery-points.png" alt="Directory of recovery checkpoints grouped by floor" width="100%"> |
+| <img src="docs/screenshots/explore-floor3.png" alt="Floor 3 in 3D" width="100%"> | <img src="docs/screenshots/recovery-points.png" alt="List of lost-property desks grouped by floor" width="100%"> |
 
-### Cross-floor routes
+### Search and results
 
-Pick a store and a checkpoint (or tap *Lost near Rare Rabbit?* for the built-in story) and the route plays floor by floor: walk to the escalator on Floor 3, switch to Floor 2, walk to the Central Atrium Recovery Hub. Routes never cut through a store.
+While the search runs you see what is happening in plain words. The result leads with the item most likely to be yours, where it is waiting, and the reasons. Every AI result says whether it came from Gemini or from the offline fallback.
 
-| Floor 3: leave the store, head to the escalator | Floor 2: arrive at the checkpoint |
+| While searching | The result |
 |:---:|:---:|
-| <img src="docs/screenshots/route-floor3.png" alt="Animated route on Floor 3 towards the escalator" width="100%"> | <img src="docs/screenshots/route-floor2.png" alt="Route arriving at the Central Atrium Recovery Hub on Floor 2" width="100%"> |
+| <img src="docs/screenshots/agents-running.png" alt="Report form showing 'Looking at your photo…' while the search runs" width="100%"> | <img src="docs/screenshots/match-results.png" alt="Result marked 'Most likely yours': black smartphone waiting at Central Atrium Recovery Hub, Floor 2, with the reasons" width="100%"> |
 
-### Browse what is waiting at a checkpoint
+### Routes across floors
 
-Each checkpoint shows its found items with category filters and search. Public listings only show what is safe to show; the details that prove ownership stay private.
+The route plays floor by floor: leave the shop, take the escalator, arrive at the desk. Routes follow the corridors and never cut through a shop.
 
-<img src="docs/screenshots/checkpoint-items.png" alt="Checkpoint panel listing found items by category" width="100%">
-
-### Report, match, explain
-
-Reporting sends a multipart request to the recovery server. A run ID is opened first so the browser can stream **live agent events** while the agents work, then the ranked matches arrive with the evidence behind each score.
-
-| Agents working (live event stream) | Ranked matches with reasons |
+| Floor 3: to the escalator | Floor 2: arrive at the desk |
 |:---:|:---:|
-| <img src="docs/screenshots/agents-running.png" alt="Dialog showing the visual, matching and recovery agents running with a live event log" width="100%"> | <img src="docs/screenshots/match-results.png" alt="Ranked candidate items with the reasons each one matched" width="100%"> |
+| <img src="docs/screenshots/route-floor3.png" alt="Route on Floor 3 heading to the escalator" width="100%"> | <img src="docs/screenshots/route-floor2.png" alt="Route arriving at the Central Atrium Recovery Hub on Floor 2" width="100%"> |
 
-Every agent result is labelled with where it came from: `gemini` (a real model call), `rules` (deterministic code) or `mock` (offline stand-in or fallback after a failed call). The match screenshot above shows a fallback explanation, labelled **Demo AI (mock)**, which is exactly what the app does when a Gemini call fails.
+### Proving it's yours, and the staff side
 
-### Ownership verification and the recovery desk
-
-| Claimant: answer private questions | Staff: review and decide |
+| Visitor: private questions | Staff: review and hand over |
 |:---:|:---:|
-| <img src="docs/screenshots/ownership-verification.png" alt="Ownership verification dialog with three confidential questions" width="100%"> | <img src="docs/screenshots/staff-desk.png" alt="Recovery desk showing an open task and a claim awaiting review" width="100%"> |
+| <img src="docs/screenshots/ownership-verification.png" alt="Ownership questions" width="100%"> | <img src="docs/screenshots/staff-desk.png" alt="Recovery desk with a task and a claim to review" width="100%"> |
 
-The claimant sees only the questions and a remaining-attempts counter, never per-question feedback. Staff see per-question `match` / `no match` signals (never the expected answers) and decide whether to approve; the handoff itself requires confirming photo ID.
+The visitor only sees the questions and how many tries are left, never which answer was wrong. Staff see whether each answer matched, but never the answers themselves, and must confirm they checked photo ID before handing anything over.
 
-### Layout studio
+### Inside the cinema and food court
 
-An in-browser editor for the mall: drag store polygons and vertices, move entrance pins, place checkpoints and connectors, edit floor outlines, import and export JSON, and see the result in 3D beside the blueprint. Routing and validation re-run on every change.
+Some places need more detail than "Floor 4". In the IMAX cinema you pick your exact seat; in the food court, your table. The app shows the aisle to that area's lost-property point.
 
-<img src="docs/screenshots/layout-studio.png" alt="Layout studio with a 2D polygon blueprint, 3D preview and floor settings" width="100%">
-
-### Interior spaces
-
-Two venues open into their own interactive interiors. Visitors pick the exact seat or table where they last had the item, and the app shows the aisle to its search zone plus the nearest staff pickup points.
-
-| IMAX cinema (select a seat) | Food court (select a table) |
+| IMAX cinema | Food court |
 |:---:|:---:|
-| <img src="docs/screenshots/cinema.png" alt="3D IMAX auditorium with colour-coded seating zones" width="100%"> | <img src="docs/screenshots/food-court.png" alt="Overhead food court with numbered tables and four restaurants" width="100%"> |
+| <img src="docs/screenshots/cinema.png" alt="3D IMAX cinema with seating zones and four lost-property points" width="100%"> | <img src="docs/screenshots/food-court.png" alt="Food court with numbered tables and restaurants" width="100%"> |
 
-### Floor 2 store interiors
+### Layout studio and phones
 
-Floor 2 (electronics, footwear, lifestyle and more) has fully furnished store interiors that respect every store's polygon, entrance and walkable aisle. Each of the 15 stores has its own colour identity, wall units, display islands, checkout counter and brand decal; the three recovery desks are detailed concierge desks.
-
-<img src="docs/screenshots/floor2-interiors.png" alt="All fifteen Floor 2 stores with furnished interiors" width="100%">
-
-| Samsung Galaxy Hub (electronics) | Crossword Books | Recovery hub concierge desk |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/floor2-samsung.png" alt="Samsung store cutaway with device stands, TV wall and checkout" width="100%"> | <img src="docs/screenshots/floor2-crossword.png" alt="Bookshop cutaway with bookcases and reading tables" width="100%"> | <img src="docs/screenshots/floor2-concierge-desk.png" alt="Concierge desk with marble top, sign board, monitor and laptop" width="100%"> |
-
-### Responsive by default
-
-The same app runs as a bottom-sheet experience on phones.
-
-| Explore | Route |
+| Layout studio | On a phone |
 |:---:|:---:|
-| <img src="docs/screenshots/mobile-explore.png" alt="Mobile explore screen" width="260"> | <img src="docs/screenshots/mobile-route.png" alt="Mobile route sheet with journey summary" width="260"> |
+| <img src="docs/screenshots/layout-studio.png" alt="Layout studio: 2D floor editor with a 3D preview" width="100%"> | <img src="docs/screenshots/mobile-explore.png" alt="The app on a phone" width="260"> |
+
+---
+
+## Keeping people and their things safe
+
+A lost-and-found app holds exactly what a thief would want: a list of valuables and the answers that prove who owns them. So the rule throughout is that the server decides, and private things stay on the server.
+
+**Who you are and what you can see**
+- Sign-in uses Firebase Authentication. The server checks the sign-in token on every request and works out your role itself. Nobody can make themselves staff from the browser.
+- You only see your own reports, claims, notifications and photos. Ask for someone else's and the server answers "not found", so it doesn't even confirm they exist.
+- Staff-only actions (logging found items, approving claims, handing items over, changing the mall layout) are refused for everyone else.
+- The database is closed to direct access from browsers. All reads and writes go through the server, which applies the rules above.
+
+**Private details**
+- The details that prove ownership (a sticker, a lock-screen photo, the last digits of a serial number) and their expected answers are stored server-side only. Public listings and live progress messages never include them.
+- Uploaded photos are never shown publicly, because a photo can give away the very details used in the questions. Only staff and the person who uploaded it can open it, and the server deletes it after a set time.
+- Phone numbers, emails and serial numbers are removed from public descriptions. If a generated question would give away its own answer, it is replaced with a safe one.
+- Wrong answers only reduce a counter. After too many tries the claim locks and the item goes back on the shelf.
+
+**Abuse and bad input**
+- Uploads are checked by their real file contents, not just the name, and capped at 6 MB.
+- Every route has a request limit. AI calls have their own hourly budget, so nobody can run up costs or flood the service.
+- Each live progress stream needs a short-lived ticket tied to the person who started the search.
+
+**The website itself**
+- The hosted site sends a strict content security policy, refuses to be shown inside other sites, and only talks to the recovery server and Google's sign-in service.
+- The recovery server only accepts browser requests from the app's own web addresses.
+- The Gemini key and the Firebase admin credentials live only on the server. Nothing secret is shipped to the browser or committed to the repository.
+
+**People stay in charge**
+A match is a suggestion, not proof, and the app says so every time. An item only goes back after private questions, a staff decision and an ID check.
+
+## Made for everyone
+
+Someone who has just lost their phone may be stressed, in a hurry, on a small screen, or using a screen reader. The app is designed with that in mind.
+
+- **Works with a keyboard and screen readers.** Buttons and controls have clear labels. Dialogs move focus in and give it back when they close. Escape closes things. Search progress is announced as it happens.
+- **A list way in to the 3D views.** Desks, shops and cinema seats can all be chosen from a list as well as by tapping the 3D view. In the cinema you can pick row E, seat 10 from a simple menu.
+- **Step-free routes.** Ask for a route without stairs or escalators and the app uses lifts.
+- **Readable text.** Text in panels and menus is at least 12px, and grey text is checked to stand out clearly against the dark background.
+- **Calmer motion.** If your device asks for reduced motion, the app tones down animation.
+- **Phones first.** On small screens the side panel becomes a bottom sheet you can drag, with large tap targets.
+- **Works without 3D.** If a device can't show 3D graphics, the app falls back to a flat 2D map instead of a blank screen.
+- **Plain words.** Search progress reads "Looking at your photo…", not log output. Technical detail is still there for anyone who wants it, folded away.
+
+## Light enough for an ordinary phone
+
+- The cinema, food court and layout studio only load when you open them.
+- Most of the mall is built from simple shapes in code rather than heavy 3D files, and the few 3D models are shared and reused. Each shop's interior is merged into a few meshes so the phone has less to draw.
+- Files that never change are cached by the browser for a year. The page itself always checks for the latest version.
+- The server answers from small, bounded queries and pages through long lists instead of loading everything.
+- Gemini is only asked for what it is good at: reading the photo and explaining a match in words. The ranking itself is plain code, which is fast, free and gives the same answer every time.
+- If Gemini is busy, the app retries once, then tries a lighter backup model, then falls back to a clearly labelled offline result, so a report never just hangs.
+
+## Built on Google
+
+| Service | What it does here |
+|---|---|
+| **Gemini API** (`gemini-3.5-flash`, backup `gemini-3.5-flash-lite`) | Reads the photo (type of item, colours, brand, material, small identifying details); explains in plain words why a found item matches; drafts the private ownership questions |
+| **Firebase Authentication** | Email and password sign-in for visitors and staff; the server checks every token and reads staff roles from it |
+| **Cloud Firestore** | Saves reports, found items, claims and their history, staff tasks, notifications and the published mall layout |
+| **Firebase Hosting** | Serves the app at [neverloseit.web.app](https://neverloseit.web.app) over HTTPS with security headers and long-term caching |
+| **Firebase Emulator Suite** | Runs Authentication and Firestore locally so the tests can sign in and save data without touching real data |
+
+All of this runs on Firebase's free plan.
 
 ---
 
 ## How it works
 
-### System architecture
+### The big picture
 
-Three npm workspaces, one web app, and one small server. Spatial data is **input**: the recovery engine never imports the 3D package, and the renderer never fetches private inventory.
+The project is three parts that fit together: the 3D mall, the recovery engine and server, and the web app.
 
 ```mermaid
 flowchart TB
-    subgraph Browser["Browser"]
-        direction TB
-        WEB["03-web-app<br/>React 19 + Vite<br/>screens, forms, staff desk"]
-        MALL["01-mall-3d<br/>React Three Fiber<br/>MallMap, builder, interiors"]
+    subgraph Browser["In the browser"]
+        WEB["Web app<br/>React + Vite"]
+        MALL["3D mall<br/>React Three Fiber"]
         WEB --> MALL
     end
 
-    subgraph Client["Client-safe engine (shared by browser and server)"]
-        ENG["02-recovery-logic<br/>pure TypeScript<br/>routing, inventory, matching,<br/>reporting, validation"]
+    subgraph Shared["Shared recovery engine (plain TypeScript)"]
+        ENG["Routing, matching,<br/>inventory, checks"]
     end
 
-    subgraph Server["Recovery server :8787 (Node)"]
-        direction TB
-        API["HTTP API + SSE<br/>/api/..."]
-        COORD["Recovery Coordinator"]
-        AGENTS["Visual, Matching,<br/>Verification agents"]
-        SVC["RecoveryService<br/>memory or Firestore repository<br/>including private records"]
+    subgraph Server["Recovery server (Node)"]
+        API["HTTP API +<br/>live progress stream"]
+        COORD["Coordinator"]
+        AGENTS["Photo, matching and<br/>question agents"]
+        STORE["Saved data<br/>(Firestore, or memory for tests)"]
         API --> COORD --> AGENTS
-        COORD --> SVC
+        COORD --> STORE
     end
 
-    GEM[("Google Gemini API")]
-
-    WEB -- "local /api proxy or configured HTTPS API" --> API
+    WEB -- "HTTPS + Firebase sign-in token" --> API
     WEB --> ENG
     MALL --> ENG
-    AGENTS -- "server-side key only" --> GEM
-    SVC --> ENG
+    AGENTS -- "server-side key only" --> GEM[("Gemini API")]
+    API -- "checks tokens" --> AUTH[("Firebase Auth")]
+    STORE --> FS[("Cloud Firestore")]
 ```
 
-Key properties:
+The mall layout is just data. The engine never depends on the 3D code, and the 3D code never sees private inventory.
 
-- **Offline demo path.** Without a Gemini key (or with `AI_MODE=mock`) everything still works with deterministic stand-ins, and every result is labelled.
-- **No secrets in the browser.** Gemini and Firebase Admin credentials stay on the server. The browser sends a Firebase ID token, and the API resolves the user's role.
-- **Stable IDs.** Store, checkpoint and connector IDs are the same across floorplans, inventory and routing (48 stores, 11 checkpoints, 24 connectors in the demo mall).
-
-### Routing across floors
-
-The router builds a navigation graph from whichever `Mall` is on screen, so edited layouts route correctly too.
-
-```mermaid
-flowchart LR
-    M["Mall layout<br/>(polygons, boundary,<br/>entrances, connectors)"] --> G["buildNavGraph<br/>nodes = inflated polygon vertices<br/>+ reflex corners of the floor outline"]
-    G --> V["Visibility edges<br/>exact line-of-sight links,<br/>never through a store interior"]
-    V --> X["Connector links<br/>escalator, lift, stairs<br/>between floors"]
-    X --> R["findRoute(origin, checkpoint)<br/>shortest path by walking time"]
-    R --> O["MallRoute<br/>segments per floor +<br/>transitions + instructions"]
-```
-
-- Stores keep a 0.4 m clearance and floor walls a 0.3 m margin; routes may touch a corner or run along a wall but never pass through a store.
-- Adjacent stores can share walls; touching is fine, overlapping interiors are reported as warnings.
-- `routeCandidates` returns **fastest**, **step-free** and **no-stairs** alternatives; `nearestCheckpoints` ranks staffed points by travel time across floors.
-- Real output on the demo layout: Rare Rabbit (Floor 3) to the Central Atrium Recovery Hub (Floor 2) is about 31 m and 2 floors, "escalator down" included.
-
-### The four AI agents
-
-| Agent | Job | Source of truth |
-|---|---|---|
-| **Visual Intelligence** | Photo to category, colours, brand, material, a public description and private distinguishing details | Gemini (vision), validated and clipped |
-| **Matching** | Ranks found items for a lost report. Gemini only **explains** the evidence; it never changes the score | Deterministic ranking (category, description, image, time, location) |
-| **Verification** | Turns private details into ownership questions; expected answers never leave the server | Gemini + safe templates |
-| **Recovery Coordinator** | Orchestrates the others on every report, recommends checkpoints, starts verification, creates staff tasks | Rules |
+### What happens when you report something
 
 ```mermaid
 sequenceDiagram
@@ -229,263 +243,177 @@ sequenceDiagram
     actor V as Visitor
     participant W as Web app
     participant S as Recovery server
-    participant C as Coordinator
-    participant A as Visual / Matching / Verification
     participant G as Gemini
 
-    V->>W: Submit lost report (+ optional photo)
-    W->>S: POST /api/runs (request a stream ticket)
-    W->>S: GET /api/runs/{runId}/events (short-lived ticket)
-    W->>S: POST /api/lost-reports (x-run-id)
-    S->>C: Run recovery
-    C->>A: Analyse photo
-    A->>G: Vision request
-    G-->>A: Category, colours, brand, ...
-    C->>A: Rank candidates (rules)
-    A->>G: Explain the evidence
-    G-->>A: Explanations (or fall back to mock)
-    S-->>W: SSE events: started, progress, completed, fallback
-    C->>A: Start verification on a strong match
-    S-->>W: CoordinatorResult: plan, routes, tasks, questions
+    V->>W: Photo + description
+    W->>S: Ask for a progress ticket
+    W->>S: Open the live progress stream
+    W->>S: Send the report
+    S->>G: What is in this photo?
+    G-->>S: Black smartphone, red sticker...
+    S->>S: Rank every found item (plain code)
+    S->>G: Explain the top matches in plain words
+    G-->>S: Explanations
+    S-->>W: Progress as it happens
+    S-->>W: Best matches, the desk, the route, the questions
 ```
 
-How the Coordinator decides:
+Four small agents share the work:
+
+| Agent | Job | How |
+|---|---|---|
+| **Photo** | Turns the photo into a category, colours, brand and private details | Gemini vision, with the answer checked and trimmed |
+| **Matching** | Ranks found items by category, description, photo, time and place | Plain code; Gemini only explains the ranking, it never changes it |
+| **Questions** | Turns private details into ownership questions | Gemini, with safe templates as backup |
+| **Coordinator** | Runs the others, picks the desk, starts the questions, creates staff tasks | Plain rules |
+
+How the coordinator decides what to do next:
 
 ```mermaid
 flowchart TD
     R([New lost report]) --> M[Rank every available item]
     M --> S{Best score}
-    S -->|"0.75 or more AND claimantRef"| A[Start verification automatically<br/>item becomes pending]
-    S -->|"0.50 to 0.75"| B[Show candidates:<br/>review and start verification]
-    S -->|"below 0.50"| C[Create a search-for-item<br/>staff task at the nearest checkpoint]
-    N([New found item]) --> O{Matches an<br/>open report?}
-    O -->|yes| P[Create notify-reporter tasks]
-    O -->|no| Q[Filed at the nearest checkpoint]
+    S -->|"0.75 or more"| A[Start the private questions]
+    S -->|"0.50 to 0.75"| B[Show the matches,<br/>visitor picks one]
+    S -->|"below 0.50"| C[Ask staff to search<br/>at the nearest desk]
 ```
 
-Every event and result carries `source: gemini | mock | rules`, and the overall `aiMode` is `live`, `mock`, `mixed` or `none`. When a model call fails the agent falls back to its mock output instead of breaking the flow, and the UI says so.
-
-### Ownership verification and handoff
-
-A found item has public fields (category, public description, checkpoint) and **private** fields (distinguishing details, expected answers, the uploaded photo) that the server protects. Expected answers can persist in Firestore. Uploaded photos use an expiring server-side vault.
+### Proving ownership
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> challenge: claim started, item becomes pending
-    challenge --> under_review: answers pass
-    challenge --> challenge: wrong answer, attempts left
-    challenge --> locked: attempts exhausted
-    challenge --> expired: timeout
-    under_review --> approved: staff approve
-    under_review --> rejected: staff reject
-    approved --> handed_over: ID checked at the desk
+    [*] --> questions: claim started, item put on hold
+    questions --> staff_review: answers pass
+    questions --> questions: wrong answer, tries left
+    questions --> locked: no tries left
+    questions --> expired: took too long
+    staff_review --> approved: staff approve
+    staff_review --> rejected: staff reject
+    approved --> handed_over: photo ID checked
     locked --> [*]
     expired --> [*]
     rejected --> [*]
     handed_over --> [*]
 ```
 
-- Wrong answers return only an attempts counter; there is no per-question feedback.
-- Locked, expired, rejected and cancelled claims release the item back to `available`.
-- Staff tasks are created automatically: `review-claim` when answers pass, then `prepare-handoff` once approved. They close themselves on handoff or reject and cancel on lock or expiry.
-- A match score is **a suggestion, not proof of ownership**. The UI always shows the disclaimer, and final approval is a human decision.
+If a claim locks, expires or is rejected, the item goes straight back to "available". Staff tasks open and close themselves as the claim moves along.
 
-### Data model
+### Routing
 
-```mermaid
-erDiagram
-    MALL ||--|{ FLOOR : has
-    FLOOR ||--o{ STORE : contains
-    FLOOR ||--|{ CHECKPOINT : "staffed by"
-    FLOOR ||--|{ CONNECTOR : has
-    CONNECTOR }o--o{ CONNECTOR : "connectsTo"
-    CHECKPOINT ||--o{ FOUND_ITEM : holds
-    LOST_REPORT }o--|| STORE : "last seen near"
-    LOST_REPORT ||--o{ MATCH : "ranked against"
-    FOUND_ITEM ||--o{ MATCH : "candidate for"
-    FOUND_ITEM ||--o{ CLAIM : "claimed via"
-    CLAIM ||--o{ RECOVERY_TASK : creates
-
-    STORE {
-        string id
-        string name
-        point[] polygon "optional"
-        point entrance "optional"
-    }
-    CHECKPOINT {
-        string id
-        string name
-        point position
-    }
-    CONNECTOR {
-        string kind "stairs, lift, escalator"
-        boolean accessible
-    }
-    FOUND_ITEM {
-        string status "available, pending, returned"
-        string category "bags, phones, electronics, accessories, other"
-    }
-    CLAIM {
-        string status "challenge, under-review, approved, handed-over"
-    }
-    RECOVERY_TASK {
-        string kind "review-claim, prepare-handoff, search-for-item, notify-reporter"
-    }
-```
-
-Coordinates are **floor-local metres** in the X/Z plane. The mall layout is data; no mesh coordinates are hard-coded into the app.
-
-### Polygon floorplans
-
-Stores and floors are true polygons, so L-shaped corners, angled food halls and shared walls all work. Three optional fields extend the original rectangle schema and old layouts keep working unchanged:
-
-| Field | Meaning |
-|---|---|
-| `Store.polygon` | Footprint vertices in absolute floor coordinates; authoritative for collision and routing |
-| `Floor.boundary` | Outer walkable outline (may be concave); routes never leave it |
-| `Store.entrance` | Point on the walkable side of the entrance; routes from this store start here |
-
-Bad data degrades instead of crashing: an unusable polygon falls back to the rectangle and adds a warning, and `validateMall` reports entrances inside stores, out-of-bounds checkpoints, unreachable entrances and more.
-
-### The 3D renderer and interiors
-
-`01-mall-3d` exposes `MallMap`, the layout builder, the cinema and the shared asset library. The renderer is progressive: an overview shows clean architectural plans, zooming reveals storefront detail, and selecting a store cuts away its walls to show the interior.
+The route finder builds a walking map from whatever layout is on screen, so an edited mall routes correctly straight away.
 
 ```mermaid
 flowchart LR
-    subgraph Floor2["Floor 2 interior module"]
-        direction TB
-        L["Layout engine<br/>pure TS, deterministic"] --> P["Props as data<br/>(box, cylinder, sphere, cone)"]
-        P --> MG["Merged per store into<br/>3 meshes: opaque, glow, glass"]
-        T["Route-traffic sampler<br/>uses the real router"] --> L
-        AS["Shared Kenney GLB models<br/>fitted to real-world sizes"] --> MG
-    end
-    FL["Floor 2 polygons,<br/>entrances, checkpoints"] --> L
-    MG --> SC["Selected-store cutaway<br/>(floor tint, low walls, doorway)"]
+    M["Mall layout<br/>shop outlines, floor outline,<br/>entrances, escalators, lifts"] --> G["Walking map<br/>corners you can walk around"]
+    G --> V["Straight-line links that<br/>never pass through a shop"]
+    V --> X["Links between floors<br/>escalator, lift, stairs"]
+    X --> R["Shortest walk to the desk"]
+    R --> O["Route per floor,<br/>with step-by-step directions"]
 ```
 
-Highlights of the Floor 2 module (`01-mall-3d/src/interiors/floor-2/`):
-
-- **Polygon-aware furniture:** an entry aisle from each store's entrance, wall units along edges, a counter beside the aisle, island displays on a clearance grid, and a walkability flood-fill that keeps at least 90% of every interior reachable.
-- **Route-safe concourse props:** desks and lounge seating are placed using real router traffic so none of the 722 sampled Floor 2 route segments passes through a prop.
-- **Cheap to render:** three merged meshes per store, shared materials, no dynamic lights, lazy layout build.
-- **Shared assets with graceful fallback:** Kenney CC0 models are fitted to target sizes and tinted with each store's accent; a missing model falls back to a procedural prop.
-- **Ten store archetypes, 28 item kinds** and a distinct colour identity for each of the 15 stores.
+Routes keep a little distance from shop walls and never leave the floor. You can ask for the fastest route, a step-free route or a route without stairs. If the layout has a problem (an entrance inside a shop, a desk outside the building), the app reports it instead of crashing.
 
 ---
 
-## Getting started
+## How the code is organised
 
-Use Node 22.18 or newer and npm. Run commands from the directory containing the root package-lock.json.
+```text
+.
+├── 01-mall-3d/            The 3D mall: floors, shops, desks, routes, cinema, food court, layout studio
+├── 02-recovery-logic/     The recovery engine (plain TypeScript) and the Node server
+│   ├── src/               routing, matching, inventory, ownership checks, storage interface
+│   ├── server/            HTTP API, sign-in checks, request limits, Gemini, the agents, Firestore
+│   ├── scripts/           account setup, demo reset, Gemini check
+│   └── test/              unit, HTTP, security and emulator tests
+├── 03-web-app/            The app people use: screens, forms, staff desk, connection to the server
+├── integration/           Shared mall layouts used by tests
+└── docs/                  Setup notes, evidence and screenshots
+```
+
+A few habits that keep it easy to work on:
+
+- **TypeScript everywhere**, with strict type checking turned on for all three parts.
+- **Clear boundaries.** The engine has no idea how it is drawn or stored. Storage sits behind one small interface with two versions: Firestore for the real app, memory for fast tests. Both run the same recovery code.
+- **One shape for every answer.** The API always returns `{ ok: true, value }` or `{ ok: false, error: { code, message } }`, so errors are easy to handle and show.
+- **Stable IDs** for shops, desks and connectors, shared by the map, the inventory and the routes.
+- **Formatted code.** The web app follows a checked-in Prettier configuration.
+- **Bad data doesn't crash.** A broken shop outline falls back to a rectangle, and the layout checker lists what is wrong.
+
+## How we check it works
+
+```sh
+npm run typecheck                               # all three parts
+npm test -w 02-recovery-logic                   # 112 backend tests
+npm run test:emulators -w 02-recovery-logic     # 117: adds real sign-in and saving on the Firebase emulators
+npm test -w 03-web-app                          # 15 web app tests
+npm run test:browser -w 03-web-app              # browser run: navigation
+npm run test:recovery-browser -w 03-web-app     # browser run: report → match → questions → staff → handover
+```
+
+What the tests cover:
+
+- **Routing:** routes never pass through shops, cross floors correctly, offer step-free options, and handle odd layouts.
+- **Matching and the agents:** ranking, fallbacks when Gemini fails, and the labels that say where each result came from.
+- **Security:** sign-in required where it should be, forged identities refused, one visitor unable to read another's claim or photo, staff-only actions blocked for others, upload limits, request limits and the AI budget.
+- **Saving:** claims, history and notifications survive a server restart, on the Firestore emulator as well as in memory.
+- **The whole journey in a real browser:** a guest run, and a signed-in customer and staff run on the emulators, from upload through to handover.
+
+The hosted app was also checked end to end against the live Firebase project, using made-up data only: sign-in, a photo analysed by Gemini, matching, the questions, staff approval, handover, and everything still there after a server restart. Details are in the [verification record](docs/evaluation/verification-results.md).
+
+## Run it yourself
+
+You need Node 22.18 or newer.
+
+**Quick look (no accounts, works offline):**
 
 ```sh
 npm ci
 npm run dev:demo
 ```
 
-Open the loopback URL printed by Vite. The explicit demo mode works offline with synthetic inventory and tab-local reports. For server-backed demo reports, start the recovery API in a second terminal.
+**With the local server** (made-up data, mock AI), in a second terminal:
 
 ```sh
 AUTH_MODE=demo PERSISTENCE=memory HOST=127.0.0.1 AI_MODE=mock npm run serve -w 02-recovery-logic
 ```
 
-## Signed-in application
-
-Choose **Explore without signing in** to try the mall and synthetic recovery flow. For saved reports and staff workflows, copy [the web environment template](03-web-app/.env.example) to 03-web-app/.env.local and supply the **public Firebase web app** configuration. Enable Email/Password sign-in and provision customer and staff accounts. Staff authorization belongs on the server. Use an authorized domain or localhost. The Vite proxy forwards local requests to RECOVERY_API_ORIGIN. For split-origin hosting, configure the HTTPS VITE_API_BASE_URL at build time and allow the frontend origin in the backend CORS settings.
+**Signed-in version:** copy [`03-web-app/.env.example`](03-web-app/.env.example) to `03-web-app/.env.local` and add your Firebase web app settings. Copy [`02-recovery-logic/.env.example`](02-recovery-logic/.env.example) to `02-recovery-logic/.env` and add your Gemini key. Then:
 
 ```sh
-npm run dev
+npm run dev                                                                    # web app
+AUTH_MODE=firebase PERSISTENCE=firestore npm run serve -w 02-recovery-logic    # server
 ```
 
-The default entry restores the Firebase session or displays sign-in. Missing configuration displays a setup message. After configuring the [backend environment](02-recovery-logic/.env.example), start the signed-in API in a second terminal.
-
-```sh
-AUTH_MODE=firebase PERSISTENCE=firestore SEED_DEMO_DATA=false npm run serve -w 02-recovery-logic
-```
-
-This command uses the Firebase project and Admin credentials from the backend environment. To align a fresh backend with the approved Lexus layout, sign in as staff, open Studio, and choose **Publish current tab layout to recovery service**. [Firebase setup](docs/firebase-setup.md) Keep Admin credentials and Gemini keys on the backend. Serve production traffic over HTTPS.
-
-## Verification
-
-```sh
-npm run typecheck
-npm test --workspaces --if-present
-npm run build
-npm run build:demo
-npx playwright install chromium
-npm run test:browser -w 03-web-app
-npm run test:recovery-browser -w 03-web-app
-```
-
-The two browser suites use the demo assets under 03-web-app/dist-demo. The default production build writes 03-web-app/dist. The first intercepts requests for offline navigation. The second starts an isolated memory-backed server and uses synthetic uploads. To test Firebase sign-in locally, start an Auth emulator for project demo-nli-web-test, then run `npm run test:auth-browser -w 03-web-app` with AUTH_TEST_PORT set to its port. Set FIRESTORE_TEST_PORT to the local Firestore emulator port to test persistence across restart. [Verification record](docs/evaluation/verification-results.md)
-
----
+Demo mode refuses to start in production, so it can't be switched on by accident. Full setup, including staff accounts and deployment, is in [Firebase setup](docs/firebase-setup.md).
 
 ## HTTP API
 
-All responses are `{ ok: true, value }` or `{ ok: false, error: { code, message, field? } }`. Uploads are multipart (`image`, JPEG/PNG/WebP/GIF, up to 6 MiB per image by default, checked by file signature).
-
-| Method and path | Purpose |
+| Method and path | What it does |
 |---|---|
-| `GET /api/health` | Service, AI mode and model, staff auth mode |
-| `GET /api/mall`, `PUT /api/mall` | Read the published mall when signed in. Staff can publish a validated replacement. |
-| `GET /api/inventory/summary` | Per-checkpoint counts by category |
-| `GET /api/checkpoints/:id/items` | Browse a checkpoint's found items (`category`, `q`, `sort`, `limit`, `offset`) |
-| `POST /api/route`, `/api/route/options`, `/api/nearest` | Routing, route alternatives, nearest checkpoints |
-| `POST /api/analyze-image` | Visual agent preview for a photo |
-| `POST /api/lost-reports` | Run the coordinator for a lost report |
-| `POST /api/found-items` | File a found item (staff only) |
-| `POST /api/claims`, `/api/claims/:id/answers`, `GET /api/claims/:id` | Start a claim, submit answers, read status |
-| `GET /api/runs/:runId/events` | Ticketed server-sent events for a run (replays past events) |
-| `GET/POST /api/staff/...` | Claims for review, decisions, handoff, tasks, private photos (staff only) |
+| `GET /api/health` | Is the server up, and is AI live or mock |
+| `GET /api/me`, `/api/me/reports`, `/api/me/notifications` | Your account, your reports, your notifications |
+| `GET /api/mall` · `PUT /api/mall` | Read the mall layout · publish a new one (staff) |
+| `GET /api/checkpoints/:id/items` | Items waiting at a desk (filter, search, pages) |
+| `POST /api/route`, `/api/route/options`, `/api/nearest` | Routes, route choices, nearest desks |
+| `POST /api/lost-reports` | Report something lost and run the search |
+| `POST /api/found-items` | Log a found item (staff) |
+| `POST /api/claims` · `/api/claims/:id/answers` · `GET /api/claims/:id` | Start a claim · answer the questions · check its status |
+| `POST /api/runs` · `GET /api/runs/:id/events` | Get a ticket · follow the search live |
+| `/api/staff/...` | Review claims, decide, hand over, tasks, private photos (staff) |
 
-Full request and response shapes, the SSE protocol and the staff endpoints are documented in [`02-recovery-logic/README.md`](02-recovery-logic/README.md). Frontend wiring notes are in [`03-web-app/INTEGRATION.md`](03-web-app/INTEGRATION.md).
+Full details are in [`02-recovery-logic/README.md`](02-recovery-logic/README.md).
 
----
+## What it does not do yet
 
-## Repository layout
+- Lexus Mall is made up, and the demo items are invented.
+- Notifications appear inside the app. Email, SMS and push are not sent.
+- The hosted recovery server runs on one machine. Running several copies would need a shared store for request limits and photos.
+- When live, photos and descriptions are sent to Google's Gemini API, so use made-up data until that is acceptable for real visitors.
 
-```text
-.
-├── 01-mall-3d/            3D renderer (React Three Fiber)
-│   └── src/
-│       ├── scene/         MallMap scene: stores, checkpoints, connectors, routes, camera
-│       ├── builder/       Layout studio (2D polygon editor + 3D preview, JSON import/export)
-│       ├── cinema/        IMAX cinema interior
-│       ├── interiors/     Floor 1, Floor 2, Floor 3, food court and shared props
-│       ├── assets/        Shared Kenney CC0 GLB library and catalog
-│       └── lexusMall.ts   The demo mall (4 floors, polygon floorplans)
-├── 02-recovery-logic/     Pure-TypeScript engine + Node server
-│   ├── src/               routing, inventory, matching, reporting, verification, service
-│   ├── server/            HTTP API, SSE, Gemini client, the four agents
-│   └── test/              Routing, agents, HTTP API, Auth and Firestore tests
-├── 03-web-app/            Vite + React app: screens, reporting, staff desk, live integration
-├── integration/           Shared mall fixtures and generator
-└── docs/screenshots/      Images used in this README
-```
+More in [known limits](docs/evaluation/remaining-issues.md).
 
-The project was built by three parallel workstreams, one per folder. Each folder has an `AGENTS.md` describing its boundaries, and shared interfaces (types, IDs, props) are extended with optional fields rather than broken.
+## Credits
 
----
-
-## Privacy, safety and honesty
-
-- **Photos are private.** Uploaded photos are never served publicly (a photo can reveal the very details used as verification questions). Staff can access photos. The original uploader can access their own lost-item photo.
-- **Private details stay on the server.** Distinguishing details and expected answers use server-only records. Public inventory and agent events omit expected answers.
-- **Sensitive text is stripped.** Emails, phone numbers and serial numbers are removed from public descriptions; a generated question that contains its own answer is replaced by a safe template.
-- **Clear labelling.** Every AI result says whether it came from Gemini, rules or a mock; the UI shows "Demo AI (mock)" whenever a stand-in was used.
-- **Human in the loop.** A match is a suggestion. Collection needs private verification, staff review and an ID check.
-- **When live, photos and descriptions go to Google's Gemini API.** Use synthetic demo data until that is acceptable for real visitors.
-- **No tracking.** No beacons, no cameras and no location surveillance; the "last seen" location is chosen by the visitor on the map.
-
-## Verification status and known limits
-
-The [evaluation index](EVALUATION.md) maps the seven criteria to code and measured evidence. The [verification record](docs/evaluation/verification-results.md) covers workspace typechecks, production builds, the local synthetic recovery flow, Firebase emulator persistence across restart, and the browser and accessibility checks. The previous landing SVG map scan returned zero axe violations in the tested state. This manual review produced no fresh test or build results.
-
-Lexus Mall is a fictional layout. Verify uploaded data and role assignment in a controlled environment. Gemini can fall back to labelled mock results if a model request fails. The release handoff records current cloud infrastructure and deployment status. [Known limits](docs/evaluation/remaining-issues.md) · [Firebase setup](docs/firebase-setup.md)
-
-## Credits and licences
-
-- **3D models:** [Kenney](https://kenney.nl) Furniture Kit, Mini Market and Nature Kit, released under CC0 1.0. The licence texts are in `01-mall-3d/src/assets/licenses/`.
-- **Built with:** React, Vite, Three.js, React Three Fiber and drei, TypeScript, and the Google Gemini API (`@google/genai`).
+- **3D models:** [Kenney](https://kenney.nl) Furniture Kit, Mini Market and Nature Kit (CC0 1.0). Licence texts are in `01-mall-3d/src/assets/licenses/`.
+- **Built with:** React, Vite, Three.js, React Three Fiber and drei, TypeScript, Node, Firebase and the Google Gemini API (`@google/genai`).
