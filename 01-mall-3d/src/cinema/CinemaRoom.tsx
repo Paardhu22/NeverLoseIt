@@ -3,7 +3,6 @@
  * Copyright (c) 2009 - 2026 Codrops (https://github.com/codrops/CinemaSeatPreview)
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { CinemaLayout, CinemaZoneId } from './types';
 
@@ -71,17 +70,12 @@ function createAcousticWallTexture(): THREE.CanvasTexture | null {
 export type CinemaRoomProps = {
   layout: CinemaLayout;
   activeZoneId?: CinemaZoneId | null;
-  moviePlaying: boolean;
-  videoUrl?: string;
 };
 
 export function CinemaRoom({
   layout,
   activeZoneId,
-  moviePlaying,
-  videoUrl,
 }: CinemaRoomProps) {
-  const screenLightRef = useRef<THREE.PointLight>(null);
   const stepLightsRef = useRef<THREE.InstancedMesh>(null);
   const downlightsRef = useRef<THREE.InstancedMesh>(null);
 
@@ -107,159 +101,15 @@ export function CinemaRoom({
   const exitTex = useMemo(() => createExitTexture(), []);
   const wallTex = useMemo(() => createAcousticWallTexture(), []);
 
-  // Lightweight procedural animated movie canvas (or optional validated videoUrl texture)
-  const screenMedia = useMemo(() => {
-    if (typeof document === 'undefined') return null;
-
-    const safeVideoUrl =
-      typeof videoUrl === 'string' &&
-      (/^https?:\/\//i.test(videoUrl) || /^blob:/i.test(videoUrl) || videoUrl.startsWith('/'))
-        ? videoUrl
-        : undefined;
-
-    if (safeVideoUrl) {
-      const video = document.createElement('video');
-      video.src = safeVideoUrl;
-      video.crossOrigin = 'anonymous';
-      video.loop = true;
-      video.muted = true;
-      video.playsInline = true;
-      const texture = new THREE.VideoTexture(video);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      return { kind: 'video' as const, video, texture };
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return { kind: 'canvas' as const, canvas, ctx, texture };
-  }, [videoUrl]);
-
-  useEffect(() => {
-    if (!screenMedia) return undefined;
-    if (screenMedia.kind === 'video') {
-      if (moviePlaying) {
-        screenMedia.video.play().catch(() => {});
-      } else {
-        screenMedia.video.pause();
-      }
-    }
-    return () => {
-      if (screenMedia.kind === 'video') {
-        screenMedia.video.pause();
-      }
-    };
-  }, [screenMedia, moviePlaying]);
-
   useEffect(() => {
     return () => {
-      if (screenMedia?.kind === 'video') {
-        screenMedia.video.pause();
-        screenMedia.video.removeAttribute('src');
-        screenMedia.video.load();
-      }
-      screenMedia?.texture.dispose();
       screenGeo.dispose();
       maskingGeo.dispose();
       exitTex?.dispose();
       wallTex?.dispose();
     };
-  }, [screenMedia, screenGeo, maskingGeo, exitTex, wallTex]);
+  }, [screenGeo, maskingGeo, exitTex, wallTex]);
 
-  // Animate lightweight procedural IMAX reel & dynamic screen bounce light
-  const frameAccumRef = useRef(0);
-  const simTimeRef = useRef(0);
-
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
-    if (moviePlaying) {
-      simTimeRef.current += dt;
-    }
-    const t = simTimeRef.current;
-
-    if (screenLightRef.current) {
-      const hue = (0.56 + Math.sin(t * 0.25) * 0.14 + 1) % 1;
-      screenLightRef.current.color.setHSL(hue, 0.55, 0.62);
-      screenLightRef.current.intensity = moviePlaying
-        ? 45 + Math.sin(t * 1.9) * 8
-        : 22;
-    }
-
-    // Throttle procedural canvas redraw to ~24fps for smooth mobile performance
-    if (screenMedia?.kind === 'canvas' && screenMedia.ctx) {
-      frameAccumRef.current += dt;
-      if (frameAccumRef.current < 1 / 24 && t > 0.05) return;
-      frameAccumRef.current = 0;
-
-      const ctx = screenMedia.ctx;
-      const w = screenMedia.canvas.width;
-      const h = screenMedia.canvas.height;
-
-      // Cinematic deep nebula gradient
-      const grad = ctx.createLinearGradient(
-        0,
-        0,
-        w,
-        h,
-      );
-      const shift = Math.sin(t * 0.35) * 28;
-      grad.addColorStop(0, `hsl(${222 + shift}, 58%, 12%)`);
-      grad.addColorStop(0.5, `hsl(${256 + shift}, 55%, 22%)`);
-      grad.addColorStop(1, `hsl(${196 + shift}, 65%, 15%)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Sweeping anamorphic light ribbons
-      for (let i = 0; i < 4; i += 1) {
-        const yBase = h * (0.25 + i * 0.17);
-        ctx.beginPath();
-        ctx.strokeStyle =
-          i % 2 === 0
-            ? 'rgba(56, 189, 248, 0.28)'
-            : 'rgba(167, 139, 250, 0.25)';
-        ctx.lineWidth = 3 + i;
-        for (let x = 0; x <= w; x += 24) {
-          const wave = Math.sin(x * 0.015 + t * (0.9 + i * 0.35) + i * 1.4) * 22;
-          if (x === 0) ctx.moveTo(x, yBase + wave);
-          else ctx.lineTo(x, yBase + wave);
-        }
-        ctx.stroke();
-      }
-
-      // Subtle floating starlight bokeh
-      for (let i = 0; i < 18; i += 1) {
-        const sx = ((i * 83 + t * (16 + (i % 5) * 6)) % (w + 40)) - 20;
-        const sy = ((i * 47 + Math.sin(t * 0.8 + i) * 18) % h + h) % h;
-        const r = 1.5 + (i % 3) * 1.2;
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
-        ctx.beginPath();
-        ctx.arc(sx, sy, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Subtle IMAX theater banner overlay
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
-      ctx.font = '700 28px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(layout.venueName.toUpperCase(), w / 2, h * 0.46);
-
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
-      ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-      ctx.fillText(
-        moviePlaying
-          ? 'INTERACTIVE RECOVERY MAP · SELECT YOUR SEAT'
-          : 'PAUSED · SELECT YOUR SEAT TO LOCATE CHECKPOINT',
-        w / 2,
-        h * 0.62,
-      );
-
-      screenMedia.texture.needsUpdate = true;
-    }
-  });
 
   // Amber step lights along both sides of all 3 vertical aisles (Codrops room.js motif)
   const stepLightPositions = useMemo(() => {
@@ -341,13 +191,12 @@ export function CinemaRoom({
 
   return (
     <group>
-      {/* Dynamic screen bounce light illuminating the seats & hall */}
+      {/* Soft fill light from the screen end of the hall */}
       <pointLight
-        ref={screenLightRef}
         position={[0, screenY, layout.screenZ + 3.5]}
         distance={layout.hallDepth * 1.5}
         decay={1.45}
-        intensity={40}
+        intensity={22}
         color="#60a5fa"
       />
 
@@ -461,11 +310,8 @@ export function CinemaRoom({
         geometry={screenGeo}
         position={[0, screenY, layout.screenZ]}
       >
-        <meshBasicMaterial
-          map={screenMedia?.texture ?? undefined}
-          color={screenMedia ? '#ffffff' : '#1e293b'}
-          toneMapped={false}
-        />
+        {/* Plain black screen: nothing is projected. */}
+        <meshBasicMaterial color="#000000" toneMapped={false} />
       </mesh>
 
       {/* Acoustic slatted walls (left, right, rear, front) */}
@@ -500,7 +346,7 @@ export function CinemaRoom({
         <meshStandardMaterial
           color="#bae6fd"
           emissive="#38bdf8"
-          emissiveIntensity={moviePlaying ? 1.1 : 0.35}
+          emissiveIntensity={0.35}
         />
       </mesh>
 
@@ -519,7 +365,7 @@ export function CinemaRoom({
         <meshStandardMaterial
           color="#fde68a"
           emissive="#fbbf24"
-          emissiveIntensity={moviePlaying ? 0.55 : 1.25}
+          emissiveIntensity={1.25}
         />
       </instancedMesh>
 

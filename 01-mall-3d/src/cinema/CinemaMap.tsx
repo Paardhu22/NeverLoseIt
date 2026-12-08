@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { WebGLErrorBoundary } from '../FallbackFloorSvg';
-import { CinemaCameraRig } from './CinemaCameraRig';
+import { CinemaCameraRig, defaultHallView } from './CinemaCameraRig';
 import { CinemaCheckpoints } from './CinemaCheckpoints';
 import { CinemaRoom } from './CinemaRoom';
 import { CinemaRoutePath } from './CinemaRoutePath';
@@ -44,9 +44,9 @@ export type CinemaMapProps = {
   availableFloors?: Array<{ id: string; label: string }>;
   /** Initial camera mode: 'perspective' | 'overhead' | 'seat'. Defaults to 'perspective'. */
   initialViewMode?: CinemaViewMode;
-  /** Optional lightweight video URL for screen playback (falls back to animated IMAX reel). */
+  /** @deprecated Ignored: the screen is always plain black. Kept so existing callers still compile. */
   videoUrl?: string;
-  /** Start screen playback automatically (default true). */
+  /** @deprecated Ignored: the screen is always plain black. */
   autoPlayMovie?: boolean;
   height?: number | string;
   className?: string;
@@ -75,8 +75,6 @@ export function CinemaMap({
   onFloorSelect,
   availableFloors,
   initialViewMode = 'perspective',
-  videoUrl,
-  autoPlayMovie = true,
   height = '100%',
   className,
 }: CinemaMapProps) {
@@ -104,7 +102,6 @@ export function CinemaMap({
   const [hoveredSeatId, setHoveredSeatId] = useState<string | null>(null);
   const [hoveredCheckpointId, setHoveredCheckpointId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<CinemaViewMode>(initialViewMode);
-  const [moviePlaying, setMoviePlaying] = useState<boolean>(autoPlayMovie);
   const [routePlaying, setRoutePlaying] = useState<boolean>(true);
   const [resetCounter, setResetCounter] = useState(0);
   const [webglOk, setWebglOk] = useState<boolean>(() => hasWebGL());
@@ -230,7 +227,7 @@ export function CinemaMap({
               fov: 46,
               near: 0.25,
               far: 200,
-              position: [0, 14.5, layout.hallDepth + 3.5],
+              position: defaultHallView(layout).position.toArray(),
             }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
             onCreated={({ gl }) => {
@@ -263,8 +260,6 @@ export function CinemaMap({
             <CinemaRoom
               layout={layout}
               activeZoneId={activeZoneId}
-              moviePlaying={moviePlaying}
-              videoUrl={videoUrl}
             />
 
             <CinemaSeats
@@ -402,14 +397,6 @@ export function CinemaMap({
           style={hudBtn(viewMode === 'seat')}
         >
           Seat POV
-        </button>
-        <button
-          type="button"
-          aria-pressed={moviePlaying}
-          onClick={() => setMoviePlaying((p) => !p)}
-          style={hudBtn(false)}
-        >
-          {moviePlaying ? 'Pause Screen' : 'Play Screen'}
         </button>
         <button
           type="button"

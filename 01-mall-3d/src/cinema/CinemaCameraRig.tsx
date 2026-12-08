@@ -11,6 +11,17 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CinemaLayout, CinemaSeat, CinemaViewMode } from './types';
 
+/**
+ * Primary cinema viewpoint, expressed as fractions of the hall so it scales with the layout.
+ * For IMAX_CINEMA_LAYOUT this is camera (-16.14, 5.91, -9.47) looking at (10.54, 0, 24.59).
+ */
+export function defaultHallView(layout: CinemaLayout) {
+  return {
+    position: new THREE.Vector3(-layout.hallWidth * 0.5695, layout.rearDeckY * 1.1726, -layout.hallDepth * 0.3053),
+    target: new THREE.Vector3(layout.hallWidth * 0.3719, 0, layout.hallDepth * 0.7927),
+  };
+}
+
 export type CinemaCameraRigProps = {
   layout: CinemaLayout;
   viewMode: CinemaViewMode;
@@ -27,8 +38,8 @@ export function CinemaCameraRig({
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera, size, pointer } = useThree();
 
-  const desiredPos = useRef(new THREE.Vector3(0, 14, layout.hallDepth + 4));
-  const desiredTarget = useRef(new THREE.Vector3(0, 2.2, layout.hallDepth * 0.42));
+  const desiredPos = useRef(defaultHallView(layout).position);
+  const desiredTarget = useRef(defaultHallView(layout).target);
   const isAnimating = useRef(true);
   const parallaxRef = useRef({ x: 0, y: 0 });
 
@@ -70,11 +81,12 @@ export function CinemaCameraRig({
       }
     }
 
-    // Default: elevated 3D auditorium perspective from upper rear looking over rows toward screen
-    const backDist = (layout.hallDepth + 3.5) * (aspect < 0.85 ? 1.18 : 1);
-    const elevY = Math.max(layout.rearDeckY + 9.2, 13.5) * (aspect < 0.85 ? 1.16 : 1);
-    desiredPos.current.set(0, elevY, backDist);
-    desiredTarget.current.set(0, 2.4, layout.hallDepth * 0.36);
+    // Default "3D Hall" view: from beside the front-left corner, past the screen wall, looking diagonally
+    // up the seating towards the rear-right corner, so seat fronts and all four checkpoints are visible.
+    const { position, target } = defaultHallView(layout);
+    if (aspect < 0.85) position.sub(target).multiplyScalar(1.25).add(target); // pull back on portrait screens
+    desiredPos.current.copy(position);
+    desiredTarget.current.copy(target);
     isAnimating.current = true;
   }, [
     layout,
