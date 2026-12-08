@@ -1,6 +1,6 @@
 # Never Lose It evaluation
 
-Start with the [verification results](docs/evaluation/verification-results.md) for the current implementation and the checks run on 8 December 2026. It includes the signed-in Firebase emulator workflow, the production API integration checks and the latest Gemini results. Modules and test boundaries are mapped in the architecture notes.
+Start with the [verification results](docs/evaluation/verification-results.md) for the checks recorded on 8 December 2026. The final refinement was a manual source and documentation review. It includes the signed-in Firebase emulator workflow, the production API integration checks and the latest Gemini results. Modules and test boundaries are mapped in the architecture notes.
 
 - [Code quality](docs/evaluation/01-code-quality.md)
 - [Security](docs/evaluation/02-security.md)

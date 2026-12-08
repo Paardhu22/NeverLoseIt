@@ -4,15 +4,15 @@ Can a visitor report a loss without obtaining private answers, staff privileges 
 
 ## Authentication and roles
 
-`AUTH_MODE` has no default. `firebase` verifies a Firebase ID token on every request with the Admin SDK and derives the role on the server from a custom claim or the `STAFF_UIDS` / `ADMIN_UIDS` allow-lists; a client cannot name itself staff, and `x-staff-id` is ignored. Anonymous accounts are refused unless explicitly allowed and are never staff. `demo` accepts unverified identities, so it refuses to start unless `HOST` is loopback and `NODE_ENV` is not `production`. [Auth](../../02-recovery-logic/server/auth.ts) · [Tests](../../02-recovery-logic/test/security.test.ts) · [Firebase-token tests](../../02-recovery-logic/test/firebase.test.ts)
+`AUTH_MODE` has no default. `firebase` verifies Firebase ID tokens on authenticated requests with the Admin SDK and derives the role on the server from a custom claim or the `STAFF_UIDS` / `ADMIN_UIDS` allow-lists; a client cannot name itself staff, and `x-staff-id` is ignored. Anonymous accounts are refused unless explicitly allowed and are never staff. `demo` accepts unverified identities, so it refuses to start unless `HOST` is loopback and `NODE_ENV` is not `production`. [Auth](../../02-recovery-logic/server/auth.ts) · [Tests](../../02-recovery-logic/test/security.test.ts) · [Firebase-token tests](../../02-recovery-logic/test/firebase.test.ts)
 
 ## Authorization
 
 | Control | Where |
 |---|---|
-| Anonymous requests to every sensitive route return 401 | `security.test.ts` loops over 20 routes |
+| Anonymous requests to the covered sensitive routes return 401 | [HTTP security tests](../../02-recovery-logic/test/security.test.ts) |
 | Layout replacement, found-item intake, Gemini ping, staff tasks, decisions and handoff require staff or admin | [`http.ts`](../../02-recovery-logic/server/http.ts) `staffOnly` |
-| A claim, report, run stream or lost-item photo is readable only by its owner (and staff); others get 404 | `getClaim`/`submitClaimAnswers` take `claimantRef` and the server passes the verified uid; `runViewer`, `/api/reports/:id`, `/api/images/:id` |
+| Customer claim reads and answer submissions bind to the verified claimant. Staff use separate review endpoints. Reports, run streams and lost-item photos have their own owner and staff checks | `getClaim`/`submitClaimAnswers` take `claimantRef` and the server passes the verified uid; `runViewer`, `/api/reports/:id`, `/api/images/:id` |
 | `claimantRef` from the request body is ignored when a verified identity exists | `http.ts` passes `me.uid` |
 | Found-item photos are staff-only; the in-memory vault is bounded by count, bytes and age | [`limits.ts`](../../02-recovery-logic/server/limits.ts) |
 | Event streams: a run id belongs to the first signed-in user who uses it; `EventSource` uses a short-lived HMAC ticket valid for one run | `claimRun`, `createTicketSigner` |
@@ -39,7 +39,7 @@ Hosting enforces a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, 
 Patterns: Google API keys, PEM private keys, service-account JSON markers and non-empty `GEMINI_API_KEY=` assignments, over tracked files and every commit and local ref (values never printed).
 
 * Tracked files: one match, [`agents.test.ts`](../../02-recovery-logic/test/agents.test.ts), which is the fake key used to test redaction.
-* History: only that fixture, plus `docs/firebase-setup.md` in a local checkpoint ref and the working tree. That file holds the **Firebase web API key** for the `neverloseit` web app. The key is public client configuration, not a secret, and is not the Gemini key (compared by value). Restrict it by HTTP referrer in Google Cloud Console before publishing the site. It is not on any pushed branch yet.
+* History: only that fixture, plus `docs/firebase-setup.md` in a local checkpoint ref and the working tree. That file holds the **Firebase web API key** for the `neverloseit` web app. The key is public client configuration, not a secret, and is not the Gemini key (compared by value). Restrict it by HTTP referrer in Google Cloud Console before publishing the site. The final frontend submission includes the public web configuration.
 * The Gemini key in the local `.env` appears nowhere in tracked files or history. Untracked `.mcp.json` contains no credentials; do not stage unrelated untracked files. Nothing required revocation.
 
 ## Open items

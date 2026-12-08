@@ -43,6 +43,8 @@ Software only. No beacons, no cameras, no tracking, no extra hardware.
 
 ## What it is
 
+[Open Never Lose It](https://neverloseit.web.app). Choose **Explore without signing in** for the mall and synthetic demo. The hosted recovery API depends on the project machine and HTTPS tunnel being online. [Deployment record](docs/firebase-setup.md)
+
 Malls have lost-and-found desks, but nobody knows which one holds their phone, how to get there from where they are, or how the desk can be sure it hands the item to the right person. **Never Lose It** turns that into one guided flow on top of an interactive 3D map of a four-floor mall (the demo mall is the fictional **Lexus Mall**).
 
 A visitor can:
@@ -55,7 +57,7 @@ A visitor can:
 
 Staff get a **Recovery desk** to pick up tasks, review claims and complete handoffs. A **Layout studio** lets anyone edit the mall (floor outlines, store polygons, entrances, checkpoints, connectors) and the routing updates instantly.
 
-> The product is demo-grade by design: data is in memory, staff authentication is an allow-list, and the mall is fictional. See [Verification status and known limits](#verification-status-and-known-limits) for exactly what has and has not been tested.
+> Lexus Mall is fictional. The guest demo uses synthetic data. Signed-in recovery uses Firebase Authentication and supports server-side Firestore persistence. See [Verification status and known limits](#verification-status-and-known-limits).
 
 ## The visitor journey
 
@@ -174,14 +176,14 @@ flowchart TB
         API["HTTP API + SSE<br/>/api/..."]
         COORD["Recovery Coordinator"]
         AGENTS["Visual, Matching,<br/>Verification agents"]
-        SVC["In-memory RecoveryService<br/>items, claims, tasks,<br/>PRIVATE verification records"]
+        SVC["RecoveryService<br/>memory or Firestore repository<br/>including private records"]
         API --> COORD --> AGENTS
         COORD --> SVC
     end
 
     GEM[("Google Gemini API")]
 
-    WEB -- "same-origin /api (Vite proxy)" --> API
+    WEB -- "local /api proxy or configured HTTPS API" --> API
     WEB --> ENG
     MALL --> ENG
     AGENTS -- "server-side key only" --> GEM
@@ -479,7 +481,7 @@ The project was built by three parallel workstreams, one per folder. Each folder
 
 ## Verification status and known limits
 
-The [evaluation index](EVALUATION.md) maps the seven criteria to code and measured evidence. The [verification record](docs/evaluation/verification-results.md) covers workspace typechecks, production builds, the local synthetic recovery flow, Firebase emulator persistence across restart, and the browser and accessibility checks. The landing SVG map returned zero axe violations in the tested state.
+The [evaluation index](EVALUATION.md) maps the seven criteria to code and measured evidence. The [verification record](docs/evaluation/verification-results.md) covers workspace typechecks, production builds, the local synthetic recovery flow, Firebase emulator persistence across restart, and the browser and accessibility checks. The previous landing SVG map scan returned zero axe violations in the tested state. This manual review produced no fresh test or build results.
 
 Lexus Mall is a fictional layout. Verify uploaded data and role assignment in a controlled environment. Gemini can fall back to labelled mock results if a model request fails. The release handoff records current cloud infrastructure and deployment status. [Known limits](docs/evaluation/remaining-issues.md) · [Firebase setup](docs/firebase-setup.md)
 

@@ -25,9 +25,9 @@ Free-tier quota and demand make the primary model intermittently unavailable. Th
 
 Collections are created by the first write; queries are bounded and index-free. Transactions guard claim start, answers, decision and handoff. Emulator evidence: [`firebase.test.ts`](../../02-recovery-logic/test/firebase.test.ts); [adapter](../../02-recovery-logic/server/firestore-repository.ts); [rules](../../firestore.rules). A live backend restart on the emulator preserved the claim, history and inventory without re-seeding.
 
-## Owner actions
+## Implementation references
 
-Backend credentials for the real project (user ADC via `gcloud auth application-default login`, or a service-account key stored outside the repository), staff provisioning (`STAFF_UIDS` or `role` custom claim), the Gemini key in the server environment and a decision on the backend host (Cloud Run needs Blaze). Nothing here enabled a paid service.
+The web Firebase SDK initializes Auth in AccountGate. The backend verifies ID tokens using the Admin SDK. Hosting setup and production API details are maintained in the deployment record. [AccountGate](../../03-web-app/src/AccountGate.tsx) · [Server auth](../../02-recovery-logic/server/auth.ts) · [Firebase setup](../firebase-setup.md)
 
 ## Real-project verification (8 December 2026)
 

@@ -1,6 +1,6 @@
 # Verification results
 
-8 December 2026. Node 26.14.0 and headless Chromium on Linux.
+Previously recorded on 8 December 2026 using Node 26.14.0 and headless Chromium on Linux. The final manual refinement did not rerun these checks.
 
 | Check | Observed result |
 |---|---|
@@ -20,7 +20,7 @@
 ## Production submission checks
 
 - Built with the documented public Firebase web configuration and HTTPS recovery API origin. A real API health request returned HTTP 200 and reported Firebase authentication, Firestore persistence and configured Gemini.
-- Served the production frontend files locally under the intended browser origin with Playwright interception. A provisioned customer completed real Firebase sign-in, forwarded their ID token to the real API, loaded the canonical-layout response, restored the session and signed out. This test isolates the Hosting deployment itself.
+- Served the production frontend files locally under the intended browser origin with Playwright interception. A provisioned customer completed real Firebase sign-in, forwarded their ID token to the real API, loaded the canonical-layout response, restored the session and signed out. This confirmed the API integration with local frontend files. This check preceded the public deployment. Later hosted results are below.
 - Ran Chromium with ANGLE SwiftShader against the built frontend and inspected all four floors, Floor 2 Samsung, Floor 3 Rare Rabbit, imported GLB responses and portrait overflow. The check passed after moving mall labels to a stable HTML container.
 - The post-release customer recovery sequence on the public Hosting site is tracked in [the Firebase handoff](../firebase-setup.md).
 
@@ -47,3 +47,7 @@ Vite's gzip sizes are decimal kB. The lockfile passed `npm ci --dry-run --ignore
 | Public site AI investigation | A lost report with a synthetic phone image produced live Gemini analysis, streamed events, three ranked candidates and one unread notification. |
 
 Not verified: a hardware GPU or phone browser, long-running availability of the tunnel, and an account other than the synthetic ones. A headless-Chromium harness driven by raw CDP failed to sign in intermittently while a Playwright run against the same deployment succeeded every time. The cause was not isolated, so intermittent sign-in under that harness is unexplained.
+
+## Rerun after the first-run story, formatting and accessibility pass (8 December 2026)
+
+Only the web app changed; backend tests were not rerun. `tsc -p 03-web-app` passed, `npm test -w 03-web-app` passed 15/15, and the production build succeeded. `npm run test:recovery-browser -w 03-web-app` passed in demo mode, and with `AUTH_TEST_PORT=9099 FIRESTORE_TEST_PORT=8080` it passed the signed-in customer and staff workflow with restart persistence on the emulators. That signed-in run had been failing because the test hard-coded a different emulator project; it now defaults to `demo-neverloseit` (override with `FIREBASE_TEST_PROJECT`). A Chromium walkthrough on the live project showed the new sign-in story, the "Lost something?" prompt, plain-language search progress, the "Most likely yours" result and the map jumping to the matching floor.
